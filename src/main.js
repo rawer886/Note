@@ -1,0 +1,192 @@
+const { app, BrowserWindow, ipcMain, Menu, dialog } = require('electron');
+const path = require('path');
+const Store = require('electron-store');
+
+// 初始化存储
+const store = new Store();
+
+// 处理Mac OS上的Squirrel事件
+if (require('electron-squirrel-startup')) {
+  app.quit();
+}
+
+let mainWindow;
+
+// 创建应用菜单
+const createMenu = () => {
+  const template = [
+    {
+      label: '文件',
+      submenu: [
+        {
+          label: '新建笔记',
+          accelerator: 'CmdOrCtrl+N',
+          click: () => {
+            mainWindow.webContents.send('menu-new-note');
+          }
+        },
+        { type: 'separator' },
+        {
+          label: '导入 Markdown',
+          click: async () => {
+            const { canceled, filePaths } = await dialog.showOpenDialog({
+              properties: ['openFile'],
+              filters: [{ name: 'Markdown', extensions: ['md'] }]
+            });
+            
+            if (!canceled && filePaths.length > 0) {
+              mainWindow.webContents.send('import-markdown', filePaths[0]);
+            }
+          }
+        },
+        {
+          label: '导出 Markdown',
+          click: () => {
+            mainWindow.webContents.send('menu-export-markdown');
+          }
+        },
+        { type: 'separator' },
+        {
+          label: '退出',
+          accelerator: process.platform === 'darwin' ? 'Cmd+Q' : 'Alt+F4',
+          click: () => app.quit()
+        }
+      ]
+    },
+    {
+      label: '编辑',
+      submenu: [
+        { role: 'undo', label: '撤销' },
+        { role: 'redo', label: '重做' },
+        { type: 'separator' },
+        { role: 'cut', label: '剪切' },
+        { role: 'copy', label: '复制' },
+        { role: 'paste', label: '粘贴' },
+        { role: 'delete', label: '删除' },
+        { type: 'separator' },
+        { role: 'selectAll', label: '全选' }
+      ]
+    },
+    {
+      label: '视图',
+      submenu: [
+        { role: 'reload', label: '刷新' },
+        { role: 'forceReload', label: '强制刷新' },
+        { role: 'toggleDevTools', label: '开发者工具' },
+        { type: 'separator' },
+        { role: 'resetZoom', label: '重置缩放' },
+        { role: 'zoomIn', label: '放大' },
+        { role: 'zoomOut', label: '缩小' },
+        { type: 'separator' },
+        { role: 'togglefullscreen', label: '全屏' }
+      ]
+    },
+    {
+      label: '帮助',
+      submenu: [
+        {
+          label: '关于',
+          click: () => {
+            dialog.showMessageBox({
+              title: '关于笔记本应用',
+              message: '笔记本应用 v1.0.0',
+              detail: '一个基于Electron和React的桌面端笔记本应用'
+            });
+          }
+        }
+      ]
+    }
+  ];
+
+  const menu = Menu.buildFromTemplate(template);
+  Menu.setApplicationMenu(menu);
+};
+
+const createWindow = () => {
+  // 创建浏览器窗口
+  mainWindow = new BrowserWindow({
+    width: 1000,
+    height: 800,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      preload: path.join(__dirname, 'preload.js'),
+    },
+  });
+
+  // 加载应用的 index.html
+  mainWindow.loadFile(path.join(__dirname, '../public/index.html'));
+
+  // 创建菜单
+  createMenu();
+
+  // 打开开发者工具
+  mainWindow.webContents.openDevTools();
+};
+
+// 当 Electron 完成初始化并准备创建浏览器窗口时调用此方法
+app.whenReady().then(() => {
+  createWindow();
+
+  app.on('activate', () => {
+    // 在 macOS 上，当点击 dock 图标并且没有其他窗口打开时，
+    // 通常在应用程序中重新创建一个窗口。
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+// 除了 macOS 外，当所有窗口都被关闭的时候退出程序。
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+
+// IPC通信处理
+ipcMain.on('get-notes', (event) => {
+  const notes = store.get('notes') || [];
+  event.reply('notes-data', notes);
+});
+
+ipcMain.on('add-note', (event, note) => {
+  const notes = store.get('notes') || [];
+  notes.push(note);
+  store.set('notes', notes);
+  event.reply('notes-data', notes);
+});
+
+ipcMain.on('update-note', (event, updatedNote) => {
+  const notes = store.get('notes') || [];
+  const index = notes.findIndex(note => note.id === updatedNote.id);
+  if (index !== -1) {
+    notes[index] = updatedNote;
+    store.set('notes', notes);
+  }
+  event.reply('notes-data', notes);
+});
+
+ipcMain.on('delete-note', (event, noteId) => {
+  const notes = store.get('notes') || [];
+  const filteredNotes = notes.filter(note => note.id !== noteId);
+  store.set('notes', filteredNotes);
+  event.reply('notes-data', filteredNotes);
+});
+
+// 导出笔记为Markdown文件
+ipcMain.on('export-note-to-markdown', async (event, note) => {
+  const { canceled, filePath } = await dialog.showSaveDialog({
+    title: '导出笔记',
+    defaultPath: `${note.title}.md`,
+    filters: [{ name: 'Markdown', extensions: ['md'] }]
+  });
+
+  if (!canceled && filePath) {
+    const fs = require('fs');
+    try {
+      // 创建Markdown内容
+      const markdownContent = `# ${note.title}\n\n${note.content}`;
+      fs.writeFileSync(filePath, markdownContent, 'utf-8');
+      event.reply('export-success', true);
+    } catch (error) {
+      event.reply('export-success', false);
+    }
+  }
+}); 
