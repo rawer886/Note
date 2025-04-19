@@ -14,7 +14,51 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment }) => {
   const [commentFocused, setCommentFocused] = useState(false);
   const menuRef = useRef(null);
   const buttonRef = useRef(null);
+  const commentTextareaRef = useRef(null);
   const [menuPosition, setMenuPosition] = useState('bottom');
+  
+  // 自动调整评论输入框高度
+  const adjustCommentTextareaHeight = (e) => {
+    const textarea = e ? e.target : commentTextareaRef.current;
+    if (!textarea) return;
+    
+    // 保存当前滚动位置
+    const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+    
+    // 如果内容为空，直接设置为最小高度
+    if (textarea.value.length === 0) {
+      textarea.style.height = '60px';
+      window.scrollTo(0, scrollTop);
+      return;
+    }
+    
+    // 先重置高度以便正确获取内容高度
+    textarea.style.height = '0px';
+    const scrollHeight = textarea.scrollHeight;
+    
+    // 设置高度，在最小值和最大值之间(10行高度约280px)
+    const newHeight = Math.min(Math.max(scrollHeight, 60), 280);
+    textarea.style.height = `${newHeight}px`;
+    
+    // 恢复滚动位置
+    window.scrollTo(0, scrollTop);
+  };
+  
+  // 监听评论内容变化
+  useEffect(() => {
+    if (commentTextareaRef.current && showComments) {
+      adjustCommentTextareaHeight();
+    }
+  }, [commentText, showComments]);
+  
+  // 当评论区显示时调整输入框
+  useEffect(() => {
+    if (showComments && commentTextareaRef.current) {
+      setTimeout(() => {
+        adjustCommentTextareaHeight();
+      }, 0);
+    }
+  }, [showComments]);
   
   const formatDate = (dateString) => {
     const date = new Date(dateString);
@@ -31,6 +75,10 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment }) => {
     if (commentText.trim()) {
       onAddComment(note.id, commentText);
       setCommentText('');
+      // 清空后重置高度
+      if (commentTextareaRef.current) {
+        commentTextareaRef.current.style.height = '60px';
+      }
     }
   };
   
@@ -236,7 +284,7 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment }) => {
         marginTop: '15px',
         paddingTop: '8px',
         width: '100%',
-        padding: '0 8%'
+        padding: '0 4%'
       }}>
         <button 
           className="action-btn"
@@ -345,22 +393,31 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment }) => {
           
           <div className="add-comment">
             <textarea
+              ref={commentTextareaRef}
               value={commentText}
-              onChange={(e) => setCommentText(e.target.value)}
+              onChange={(e) => {
+                setCommentText(e.target.value);
+                adjustCommentTextareaHeight(e);
+              }}
               onFocus={() => setCommentFocused(true)}
               onBlur={() => setCommentFocused(false)}
               placeholder="添加评论..."
               style={{
                 width: '100%',
                 minHeight: '60px',
+                maxHeight: '280px', // 最大约10行
+                height: '60px', // 初始高度约3行
                 padding: '10px',
-                borderRadius: '4px',
-                border: commentFocused || commentText ? '1px solid #ff8140' : '1px solid transparent',
+                borderRadius: commentFocused ? '8px' : '4px',
+                border: commentFocused ? '1px solid #ff8140' : 'none',
                 marginBottom: '10px',
                 fontSize: '14px',
-                backgroundColor: commentFocused || commentText ? '#fff' : '#f5f5f5',
+                lineHeight: '20px', // 行高
+                backgroundColor: commentFocused ? '#fff' : '#f0f0f0',
                 outline: 'none',
-                transition: 'all 0.2s ease'
+                resize: 'none', // 禁用手动调整大小
+                overflow: 'auto',
+                transition: 'height 0.2s ease, background-color 0.2s ease, border 0.2s ease'
               }}
             />
             <div style={{
@@ -381,7 +438,7 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment }) => {
                   transition: 'all 0.2s ease'
                 }}
               >
-                发送
+                添加评论
               </button>
             </div>
           </div>
