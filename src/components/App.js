@@ -19,6 +19,14 @@ const globalStyles = `
   }
 `;
 
+// 笔记类型常量
+const NOTE_TYPES = {
+  ALL: "all",
+  STANDARD: "standard", // 大笔记
+  QUICK: "quick",       // 快速笔记
+  SHARED: "shared"      // 转发笔记
+};
+
 const App = () => {
   const [notes, setNotes] = useState([]);
   const [selectedNote, setSelectedNote] = useState(null);
@@ -27,6 +35,9 @@ const App = () => {
   const [quickNoteContent, setQuickNoteContent] = useState("");
   const [inputFocused, setInputFocused] = useState(false);
   const textareaRef = useRef(null);
+  const [activeFilter, setActiveFilter] = useState(NOTE_TYPES.ALL); // 当前选中的过滤类型
+  const [searchText, setSearchText] = useState(""); // 搜索内容
+  const [isSearchFocused, setIsSearchFocused] = useState(false); // 搜索框焦点状态
   
   // 自动调整textarea高度的简单函数
   const adjustTextareaHeight = (e) => {
@@ -90,7 +101,15 @@ const App = () => {
 
       // 监听从主进程返回的数据
       const removeNotesListener = window.electron.receive("notes-data", (data) => {
-        setNotes(data);
+        // 确保所有笔记都有类型标识
+        const notesWithTypes = data.map(note => {
+          if (!note.noteType) {
+            // 对于没有类型的旧笔记，默认设为标准笔记
+            return { ...note, noteType: NOTE_TYPES.STANDARD };
+          }
+          return note;
+        });
+        setNotes(notesWithTypes);
       });
 
       // 监听菜单事件
@@ -172,13 +191,14 @@ const App = () => {
         };
         window.electron.send("update-note", updatedNote);
       } else {
-        // 创建新笔记
+        // 创建快速笔记
         const newNote = {
           id: uuidv4(),
           ...noteData,
           createdAt: currentDate,
           updatedAt: currentDate,
           comments: [],
+          noteType: NOTE_TYPES.STANDARD // 标记为大笔记
         };
         window.electron.send("add-note", newNote);
       }
@@ -213,9 +233,29 @@ const App = () => {
     }
   };
 
-  const getSortedNotes = () => {
-    // 只保留时间线视图 - 按创建时间降序排序
-    return [...notes].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  // 根据当前过滤器和搜索内容获取笔记
+  const getFilteredNotes = () => {
+    // 先按时间排序
+    const sortedNotes = [...notes].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    
+    // 先进行类型过滤
+    let filteredNotes = sortedNotes;
+    if (activeFilter !== NOTE_TYPES.ALL) {
+      filteredNotes = sortedNotes.filter(note => note.noteType === activeFilter);
+    }
+    
+    // 如果没有搜索内容，直接返回类型过滤结果
+    if (!searchText.trim()) {
+      return filteredNotes;
+    }
+    
+    // 根据搜索内容进一步过滤
+    const searchLower = searchText.toLowerCase().trim();
+    return filteredNotes.filter(note => 
+      note.title.toLowerCase().includes(searchLower) || 
+      note.content.toLowerCase().includes(searchLower) ||
+      (note.tags && note.tags.some(tag => tag.toLowerCase().includes(searchLower)))
+    );
   };
 
   // 判断是否显示主内容
@@ -234,15 +274,16 @@ const App = () => {
 
     const currentDate = new Date().toISOString();
     if (window.electron) {
-      // 创建新笔记
+      // 创建快速笔记
       const newNote = {
         id: uuidv4(),
-        title: quickNoteContent.split("\n")[0].substring(0, 30) || "新笔记",
+        title: quickNoteContent.split("\n")[0].substring(0, 30) || "快速笔记",
         content: quickNoteContent,
         createdAt: currentDate,
         updatedAt: currentDate,
         tags: [],
         comments: [],
+        noteType: NOTE_TYPES.QUICK // 标记为快速笔记
       };
       window.electron.send("add-note", newNote);
       setQuickNoteContent(""); // 清空输入框
@@ -399,12 +440,183 @@ const App = () => {
                       fontWeight: "500",
                       transition: "all 0.2s ease",
                     }}>
-                    新笔记
+                    快速笔记
                   </button>
                 </div>
               </div>
             </div>
-            <NoteList notes={getSortedNotes()} onEdit={editNote} onDelete={deleteNote} onAddComment={addComment} />
+            
+            {/* 添加笔记过滤导航栏 */}
+            <div className="note-filter-tabs" style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              borderBottom: "1px solid #eaeaea",
+              marginBottom: "20px",
+              padding: "0 0 10px 0"
+            }}>
+              <div className="filter-buttons" style={{
+                display: "flex"
+              }}>
+                <button 
+                  className={`filter-tab ${activeFilter === NOTE_TYPES.ALL ? 'active' : ''}`}
+                  onClick={() => setActiveFilter(NOTE_TYPES.ALL)}
+                  style={{
+                    padding: "8px 16px",
+                    marginRight: "12px",
+                    border: "none",
+                    borderRadius: "16px",
+                    backgroundColor: activeFilter === NOTE_TYPES.ALL ? "#ff8140" : "#f5f5f5",
+                    color: activeFilter === NOTE_TYPES.ALL ? "#fff" : "#666",
+                    fontSize: "14px",
+                    fontWeight: "500",
+                    cursor: "pointer",
+                    transition: "all 0.2s ease",
+                  }}
+                >
+                  全部
+                </button>
+                <button 
+                  className={`filter-tab ${activeFilter === NOTE_TYPES.STANDARD ? 'active' : ''}`}
+                  onClick={() => setActiveFilter(NOTE_TYPES.STANDARD)}
+                  style={{
+                    padding: "8px 16px",
+                    marginRight: "12px",
+                    border: "none",
+                    borderRadius: "16px",
+                    backgroundColor: activeFilter === NOTE_TYPES.STANDARD ? "#ff8140" : "#f5f5f5",
+                    color: activeFilter === NOTE_TYPES.STANDARD ? "#fff" : "#666",
+                    fontSize: "14px",
+                    fontWeight: "500",
+                    cursor: "pointer",
+                    transition: "all 0.2s ease",
+                  }}
+                >
+                  大笔记
+                </button>
+                <button 
+                  className={`filter-tab ${activeFilter === NOTE_TYPES.QUICK ? 'active' : ''}`}
+                  onClick={() => setActiveFilter(NOTE_TYPES.QUICK)}
+                  style={{
+                    padding: "8px 16px",
+                    marginRight: "12px",
+                    border: "none",
+                    borderRadius: "16px",
+                    backgroundColor: activeFilter === NOTE_TYPES.QUICK ? "#ff8140" : "#f5f5f5",
+                    color: activeFilter === NOTE_TYPES.QUICK ? "#fff" : "#666",
+                    fontSize: "14px",
+                    fontWeight: "500",
+                    cursor: "pointer",
+                    transition: "all 0.2s ease",
+                  }}
+                >
+                  快速笔记
+                </button>
+                <button 
+                  className={`filter-tab ${activeFilter === NOTE_TYPES.SHARED ? 'active' : ''}`}
+                  onClick={() => setActiveFilter(NOTE_TYPES.SHARED)}
+                  style={{
+                    padding: "8px 16px",
+                    marginRight: "12px",
+                    border: "none",
+                    borderRadius: "16px",
+                    backgroundColor: activeFilter === NOTE_TYPES.SHARED ? "#ff8140" : "#f5f5f5",
+                    color: activeFilter === NOTE_TYPES.SHARED ? "#fff" : "#666",
+                    fontSize: "14px",
+                    fontWeight: "500",
+                    cursor: "pointer",
+                    transition: "all 0.2s ease",
+                  }}
+                >
+                  转发
+                </button>
+              </div>
+              
+              {/* 搜索框 */}
+              <div className="search-container" style={{
+                position: "relative",
+                display: "flex",
+                alignItems: "center"
+              }}>
+                <div style={{
+                  position: "absolute",
+                  left: "10px",
+                  color: "#999",
+                  display: "flex",
+                  alignItems: "center"
+                }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
+                  </svg>
+                </div>
+                <input
+                  type="text"
+                  placeholder="搜索笔记内容..."
+                  value={searchText}
+                  onChange={(e) => setSearchText(e.target.value)}
+                  onFocus={() => setIsSearchFocused(true)}
+                  onBlur={() => setIsSearchFocused(false)}
+                  style={{
+                    width: "240px",
+                    padding: "8px 8px 8px 32px",
+                    fontSize: "14px",
+                    border: isSearchFocused ? "1px solid #ff8140" : "1px solid #e0e0e0",
+                    borderRadius: "16px",
+                    backgroundColor: "#f9f9f9",
+                    outline: "none",
+                    transition: "all 0.2s ease"
+                  }}
+                />
+                {searchText && (
+                  <button
+                    onClick={() => setSearchText("")}
+                    style={{
+                      position: "absolute",
+                      right: "10px",
+                      background: "none",
+                      border: "none",
+                      cursor: "pointer",
+                      color: "#999",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      padding: "0"
+                    }}
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                      <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+                    </svg>
+                  </button>
+                )}
+              </div>
+            </div>
+            
+            {/* 笔记列表或空结果提示 */}
+            {getFilteredNotes().length > 0 ? (
+              <NoteList notes={getFilteredNotes()} onEdit={editNote} onDelete={deleteNote} onAddComment={addComment} />
+            ) : (
+              <div style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: "60px 0",
+                color: "#666",
+                backgroundColor: "#f9f9f9",
+                borderRadius: "8px",
+                margin: "30px 0"
+              }}>
+                <svg width="64" height="64" viewBox="0 0 24 24" fill="#ccc" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
+                </svg>
+                <h3 style={{ marginTop: "20px", fontSize: "18px" }}>
+                  {searchText ? "没有找到匹配的笔记" : "当前分类下没有笔记"}
+                </h3>
+                <p style={{ fontSize: "14px", color: "#999", margin: "10px 0 0 0" }}>
+                  {searchText ? "请尝试使用其他关键词" : "创建一个新的笔记吧"}
+                </p>
+              </div>
+            )}
           </>
         )}
       </div>

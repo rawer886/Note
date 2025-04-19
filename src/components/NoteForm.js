@@ -24,7 +24,7 @@ const NoteForm = ({ note, onSave, onCancel }) => {
 
   return (
     <div className="note-form">
-      <h2>{note ? '编辑笔记' : '创建新笔记'}</h2>
+      <h2>{note ? '编辑笔记' : '创建笔记'}</h2>
       
       <form onSubmit={handleSubmit}>
         <div className="form-group">

@@ -1,5 +1,14 @@
 import React, { useState, useRef, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
+import { v4 as uuidv4 } from "uuid";
+
+// 笔记类型常量
+const NOTE_TYPES = {
+  ALL: "all",
+  STANDARD: "standard", // 大笔记
+  QUICK: "quick",       // 快速笔记
+  SHARED: "shared"      // 转发笔记
+};
 
 const NoteCard = ({ note, onEdit, onDelete, onAddComment }) => {
   const [showComments, setShowComments] = useState(false);
@@ -88,7 +97,25 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment }) => {
       ...activeButtons,
       share: !activeButtons.share
     });
-    // TODO: 实现转发功能
+    
+    // 模拟转发功能 - 创建转发笔记
+    const currentDate = new Date().toISOString();
+    const sharedNote = {
+      id: uuidv4(),
+      title: `转发: ${note.title}`,
+      content: note.content,
+      createdAt: currentDate,
+      updatedAt: currentDate,
+      tags: [...(note.tags || []), '转发'],
+      comments: [],
+      noteType: NOTE_TYPES.SHARED, // 标记为转发笔记
+      originalNoteId: note.id // 记录原始笔记ID
+    };
+    
+    // 发送到主进程
+    if (window.electron) {
+      window.electron.send("add-note", sharedNote);
+    }
   };
   
   // 处理收藏功能

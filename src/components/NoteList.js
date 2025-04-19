@@ -6,7 +6,7 @@ const NoteList = ({ notes, onEdit, onDelete, onAddComment }) => {
   if (notes.length === 0) {
     return (
       <div className="empty-notes">
-        <p>暂无笔记，点击"创建新笔记"开始使用</p>
+        <p>暂无笔记</p>
       </div>
     );
   }
