@@ -88,8 +88,8 @@ const createMenu = () => {
           label: '关于',
           click: () => {
             dialog.showMessageBox({
-              title: '关于笔记本应用',
-              message: '笔记本应用 v1.0.0',
+              title: '关于微笔记',
+              message: '微笔记 (WNote) v1.0.0',
               detail: '一个基于Electron和React的桌面端笔记本应用'
             });
           }
@@ -109,6 +109,7 @@ const createWindow = () => {
     height: 800,
     minWidth: 800,
     minHeight: 600,
+    title: '微笔记',
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -123,7 +124,7 @@ const createWindow = () => {
   createMenu();
 
   // 打开开发者工具
-  mainWindow.webContents.openDevTools();
+  // mainWindow.webContents.openDevTools();
 };
 
 // 当 Electron 完成初始化并准备创建浏览器窗口时调用此方法
@@ -170,6 +171,19 @@ ipcMain.on('delete-note', (event, noteId) => {
   const filteredNotes = notes.filter(note => note.id !== noteId);
   store.set('notes', filteredNotes);
   event.reply('notes-data', filteredNotes);
+});
+
+// 收藏/取消收藏笔记
+ipcMain.on('toggle-favorite', (event, noteId) => {
+  const notes = store.get('notes') || [];
+  const index = notes.findIndex(note => note.id === noteId);
+  
+  if (index !== -1) {
+    // 切换收藏状态
+    notes[index].isFavorite = !notes[index].isFavorite;
+    store.set('notes', notes);
+    event.reply('notes-data', notes);
+  }
 });
 
 // 导出笔记为Markdown文件

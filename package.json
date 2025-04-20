@@ -1,7 +1,7 @@
 {
-  "name": "note-app",
+  "name": "wnote",
   "version": "1.0.0",
-  "description": "一个桌面端笔记本应用",
+  "description": "微笔记 - 一个桌面端笔记本应用",
   "main": "src/main.js",
   "scripts": {
     "start": "webpack && electron .",
