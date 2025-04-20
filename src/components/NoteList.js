@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import NoteCard from './NoteCard';
 
-const NoteList = ({ notes, onEdit, onDelete, onAddComment }) => {
+const NoteList = ({ notes, onEdit, onDelete, onAddComment, onToggleFavorite }) => {
   if (notes.length === 0) {
     return (
       <div className="empty-notes">
@@ -20,6 +20,7 @@ const NoteList = ({ notes, onEdit, onDelete, onAddComment }) => {
           onEdit={onEdit} 
           onDelete={onDelete}
           onAddComment={onAddComment}
+          onToggleFavorite={onToggleFavorite}
         />
       ))}
     </div>

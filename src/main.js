@@ -151,6 +151,12 @@ ipcMain.on('get-notes', (event) => {
 
 ipcMain.on('add-note', (event, note) => {
   const notes = store.get('notes') || [];
+  
+  // 确保笔记有收藏属性
+  if (note.isFavorite === undefined) {
+    note.isFavorite = false;
+  }
+  
   notes.push(note);
   store.set('notes', notes);
   event.reply('notes-data', notes);
@@ -175,14 +181,18 @@ ipcMain.on('delete-note', (event, noteId) => {
 
 // 收藏/取消收藏笔记
 ipcMain.on('toggle-favorite', (event, noteId) => {
+  console.log('主进程收到toggle-favorite消息，笔记ID:', noteId);
   const notes = store.get('notes') || [];
   const index = notes.findIndex(note => note.id === noteId);
   
   if (index !== -1) {
     // 切换收藏状态
     notes[index].isFavorite = !notes[index].isFavorite;
+    console.log('笔记收藏状态已更新，当前状态:', notes[index].isFavorite);
     store.set('notes', notes);
     event.reply('notes-data', notes);
+  } else {
+    console.log('未找到对应ID的笔记:', noteId);
   }
 });
 

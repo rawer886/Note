@@ -7,10 +7,10 @@ const NOTE_TYPES = {
   ALL: "all",
   STANDARD: "standard", // 大笔记
   QUICK: "quick",       // 快速笔记
-  SHARED: "shared"      // 转发笔记
+  FAVORITE: "favorite"  // 收藏笔记
 };
 
-const NoteCard = ({ note, onEdit, onDelete, onAddComment }) => {
+const NoteCard = ({ note, onEdit, onDelete, onAddComment, onToggleFavorite }) => {
   const [showComments, setShowComments] = useState(false);
   const [commentText, setCommentText] = useState('');
   const [showMenu, setShowMenu] = useState(false);
@@ -91,38 +91,15 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment }) => {
     }
   };
   
-  const handleShare = () => {
-    console.log('转发笔记:', note.id);
-    setActiveButtons({
-      ...activeButtons,
-      share: !activeButtons.share
-    });
-    
-    // 模拟转发功能 - 创建转发笔记
-    const currentDate = new Date().toISOString();
-    const sharedNote = {
-      id: uuidv4(),
-      title: `转发: ${note.title}`,
-      content: note.content,
-      createdAt: currentDate,
-      updatedAt: currentDate,
-      tags: [...(note.tags || []), '转发'],
-      comments: [],
-      noteType: NOTE_TYPES.SHARED, // 标记为转发笔记
-      originalNoteId: note.id // 记录原始笔记ID
-    };
-    
-    // 发送到主进程
-    if (window.electron) {
-      window.electron.send("add-note", sharedNote);
-    }
-  };
-  
   // 处理收藏功能
   const handleFavorite = () => {
-    console.log('收藏笔记:', note.id);
+    console.log('笔记卡片中点击了收藏按钮，笔记ID:', note.id, '当前收藏状态:', note.isFavorite);
+    if (onToggleFavorite) {
+      onToggleFavorite(note.id);
+    } else {
+      console.log('警告: onToggleFavorite 函数未提供');
+    }
     setShowMenu(false);
-    // TODO: 实现收藏功能
   };
   
   // 处理置顶功能
@@ -214,7 +191,9 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment }) => {
   return (
     <div className="note-card">
       <div className="note-header">
-        <div className="note-title">{note.title}</div>
+        <div className="note-title">
+          {note.title}
+        </div>
         <div className="menu-dropdown" ref={menuRef} style={{ position: 'relative' }}>
           <button 
             className="menu-button"
@@ -255,14 +234,6 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment }) => {
               padding: '5px 0',
               minWidth: '100px'
             }}>
-              <div className="menu-item" onClick={handleFavorite} style={{
-                padding: '8px 16px',
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                fontSize: '14px'
-              }}>
-                收藏
-              </div>
               <div className="menu-item" onClick={handleDeleteConfirm} style={{
                 padding: '8px 16px',
                 cursor: 'pointer',
@@ -286,7 +257,7 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment }) => {
       
       {note.tags && note.tags.length > 0 && (
         <div className="note-tags">
-          {note.tags.map((tag, index) => (
+          {note.tags.filter(tag => tag !== '转发').map((tag, index) => (
             <span key={index} className="note-tag">{tag}</span>
           ))}
         </div>
@@ -315,7 +286,7 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment }) => {
       }}>
         <button 
           className="action-btn"
-          onClick={handleShare}
+          onClick={handleFavorite}
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -324,20 +295,22 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment }) => {
             background: 'none',
             border: 'none',
             cursor: 'pointer',
-            color: activeButtons.share ? BUTTON_COLORS.active : BUTTON_COLORS.default,
+            color: note.isFavorite ? BUTTON_COLORS.active : BUTTON_COLORS.default,
             padding: '8px 0',
             fontSize: '14px',
             transition: 'color 0.2s ease',
             position: 'relative'
           }}
-          data-tooltip="转发"
-          onMouseOver={(e) => !activeButtons.share && (e.currentTarget.style.color = BUTTON_COLORS.hover)}
-          onMouseOut={(e) => e.currentTarget.style.color = activeButtons.share ? BUTTON_COLORS.active : BUTTON_COLORS.default}
+          data-tooltip={note.isFavorite ? "取消收藏" : "收藏"}
+          onMouseOver={(e) => !note.isFavorite && (e.currentTarget.style.color = BUTTON_COLORS.hover)}
+          onMouseOut={(e) => e.currentTarget.style.color = note.isFavorite ? BUTTON_COLORS.active : BUTTON_COLORS.default}
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
-            <path d="M21.8,11.1l-6.5-6.5c-0.4-0.4-1-0.4-1.4,0C13.6,5,13.6,5.5,13.8,5.9l0.2,0.2L18.2,10H8.5C4.9,10,2,12.9,2,16.5v1 c0,0.6,0.4,1,1,1s1-0.4,1-1v-1c0-2.5,2-4.5,4.5-4.5h9.7l-4.2,4.2c-0.4,0.4-0.4,1,0,1.4c0.2,0.2,0.5,0.3,0.7,0.3 c0.3,0,0.5-0.1,0.7-0.3l6.5-6.5c0.1-0.1,0.2-0.2,0.2-0.3c0.1-0.2,0.1-0.5,0-0.8C22,11.3,21.9,11.2,21.8,11.1z"/>
+            <path d={note.isFavorite 
+              ? "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" 
+              : "M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z"}
+            />
           </svg>
-          <span>2</span>
         </button>
         
         <button 

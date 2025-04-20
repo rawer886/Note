@@ -24,7 +24,6 @@ const NOTE_TYPES = {
   ALL: "all",
   STANDARD: "standard", // 大笔记
   QUICK: "quick",       // 快速笔记
-  SHARED: "shared",     // 转发笔记
   FAVORITE: "favorite"  // 收藏笔记
 };
 
@@ -102,14 +101,30 @@ const App = () => {
 
       // 监听从主进程返回的数据
       const removeNotesListener = window.electron.receive("notes-data", (data) => {
-        // 确保所有笔记都有类型标识
+        // 确保所有笔记都有类型标识和收藏属性
         const notesWithTypes = data.map(note => {
-          if (!note.noteType) {
-            // 对于没有类型的旧笔记，默认设为标准笔记
-            return { ...note, noteType: NOTE_TYPES.STANDARD };
+          let updatedNote = { ...note };
+          
+          // 确保有笔记类型
+          if (!updatedNote.noteType) {
+            updatedNote.noteType = NOTE_TYPES.STANDARD;
           }
-          return note;
+          
+          // 确保有收藏属性
+          if (updatedNote.isFavorite === undefined) {
+            updatedNote.isFavorite = false;
+          }
+          
+          return updatedNote;
         });
+        
+        // 调试：打印所有笔记的收藏状态
+        console.log('接收到的笔记数据:', notesWithTypes.map(n => ({
+          id: n.id,
+          title: n.title,
+          isFavorite: n.isFavorite
+        })));
+        
         setNotes(notesWithTypes);
       });
 
@@ -181,6 +196,7 @@ const App = () => {
 
   // 收藏/取消收藏笔记
   const toggleFavorite = (noteId) => {
+    console.log('调用了toggleFavorite，笔记ID:', noteId);
     if (window.electron) {
       window.electron.send("toggle-favorite", noteId);
     }
@@ -206,6 +222,7 @@ const App = () => {
           createdAt: currentDate,
           updatedAt: currentDate,
           comments: [],
+          isFavorite: false, // 初始化收藏状态为false
           noteType: NOTE_TYPES.STANDARD // 标记为大笔记
         };
         window.electron.send("add-note", newNote);
@@ -303,6 +320,7 @@ const App = () => {
         updatedAt: currentDate,
         tags: [],
         comments: [],
+        isFavorite: false, // 初始化收藏状态为false
         noteType: NOTE_TYPES.QUICK // 标记为快速笔记
       };
       window.electron.send("add-note", newNote);
@@ -536,24 +554,6 @@ const App = () => {
                   收藏
                 </button>
                 <button 
-                  className={`filter-tab ${activeFilter === NOTE_TYPES.SHARED ? 'active' : ''}`}
-                  onClick={() => setActiveFilter(NOTE_TYPES.SHARED)}
-                  style={{
-                    padding: "8px 16px",
-                    marginRight: "12px",
-                    border: "none",
-                    borderRadius: "16px",
-                    backgroundColor: activeFilter === NOTE_TYPES.SHARED ? "#ff8140" : "#f5f5f5",
-                    color: activeFilter === NOTE_TYPES.SHARED ? "#fff" : "#666",
-                    fontSize: "14px",
-                    fontWeight: "500",
-                    cursor: "pointer",
-                    transition: "all 0.2s ease",
-                  }}
-                >
-                  转发
-                </button>
-                <button 
                   className={`filter-tab ${activeFilter === NOTE_TYPES.STANDARD ? 'active' : ''}`}
                   onClick={() => setActiveFilter(NOTE_TYPES.STANDARD)}
                   style={{
@@ -634,7 +634,11 @@ const App = () => {
             
             {/* 笔记列表或空结果提示 */}
             {getFilteredNotes().length > 0 ? (
-              <NoteList notes={getFilteredNotes()} onEdit={editNote} onDelete={deleteNote} onAddComment={addComment} />
+              <NoteList notes={getFilteredNotes()} 
+                onEdit={editNote} 
+                onDelete={deleteNote} 
+                onAddComment={addComment}
+                onToggleFavorite={toggleFavorite} />
             ) : (
               <div style={{
                 display: "flex",
