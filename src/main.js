@@ -196,6 +196,33 @@ ipcMain.on('toggle-favorite', (event, noteId) => {
   }
 });
 
+// 置顶/取消置顶笔记
+ipcMain.on('toggle-pin', (event, noteId) => {
+  console.log('主进程收到toggle-pin消息，笔记ID:', noteId);
+  const notes = store.get('notes') || [];
+  const index = notes.findIndex(note => note.id === noteId);
+  
+  if (index !== -1) {
+    // 切换置顶状态
+    const isPreviouslyPinned = notes[index].isPinned || false;
+    notes[index].isPinned = !isPreviouslyPinned;
+    
+    // 设置置顶时间，用于多个置顶笔记的排序
+    if (notes[index].isPinned) {
+      notes[index].pinnedAt = new Date().toISOString();
+    } else {
+      // 如果取消置顶，删除置顶时间
+      delete notes[index].pinnedAt;
+    }
+    
+    console.log('笔记置顶状态已更新，当前状态:', notes[index].isPinned);
+    store.set('notes', notes);
+    event.reply('notes-data', notes);
+  } else {
+    console.log('未找到对应ID的笔记:', noteId);
+  }
+});
+
 // 导出笔记为Markdown文件
 ipcMain.on('export-note-to-markdown', async (event, note) => {
   const { canceled, filePath } = await dialog.showSaveDialog({

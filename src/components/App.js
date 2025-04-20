@@ -115,6 +115,11 @@ const App = () => {
             updatedNote.isFavorite = false;
           }
           
+          // 确保有置顶属性
+          if (updatedNote.isPinned === undefined) {
+            updatedNote.isPinned = false;
+          }
+          
           return updatedNote;
         });
         
@@ -122,7 +127,8 @@ const App = () => {
         console.log('接收到的笔记数据:', notesWithTypes.map(n => ({
           id: n.id,
           title: n.title,
-          isFavorite: n.isFavorite
+          isFavorite: n.isFavorite,
+          isPinned: n.isPinned
         })));
         
         setNotes(notesWithTypes);
@@ -202,6 +208,14 @@ const App = () => {
     }
   };
 
+  // 置顶/取消置顶笔记
+  const togglePin = (noteId) => {
+    console.log('调用了togglePin，笔记ID:', noteId);
+    if (window.electron) {
+      window.electron.send("toggle-pin", noteId);
+    }
+  };
+
   const saveNote = (noteData) => {
     const currentDate = new Date().toISOString();
 
@@ -223,7 +237,8 @@ const App = () => {
           updatedAt: currentDate,
           comments: [],
           isFavorite: false, // 初始化收藏状态为false
-          noteType: NOTE_TYPES.STANDARD // 标记为大笔记
+          noteType: NOTE_TYPES.STANDARD, // 标记为大笔记
+          isPinned: false, // 初始化置顶状态为false
         };
         window.electron.send("add-note", newNote);
       }
@@ -261,7 +276,19 @@ const App = () => {
   // 根据当前过滤器和搜索内容获取笔记
   const getFilteredNotes = () => {
     // 先按时间排序
-    const sortedNotes = [...notes].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    const sortedNotes = [...notes].sort((a, b) => {
+      // 首先按置顶状态排序
+      if (a.isPinned && !b.isPinned) return -1;
+      if (!a.isPinned && b.isPinned) return 1;
+      
+      // 如果都是置顶的，则按照置顶时间排序（如果有的话）
+      if (a.isPinned && b.isPinned && a.pinnedAt && b.pinnedAt) {
+        return new Date(b.pinnedAt) - new Date(a.pinnedAt);
+      }
+      
+      // 如果都不是置顶的，或者没有置顶时间，则按创建时间排序
+      return new Date(b.createdAt) - new Date(a.createdAt);
+    });
     
     // 先进行类型过滤
     let filteredNotes = sortedNotes;
@@ -310,28 +337,28 @@ const App = () => {
     if (!quickNoteContent.trim()) return;
 
     const currentDate = new Date().toISOString();
-    if (window.electron) {
-      // 创建快速笔记
-      const newNote = {
-        id: uuidv4(),
-        title: quickNoteContent.split("\n")[0].substring(0, 30) || "快速笔记",
-        content: quickNoteContent,
-        createdAt: currentDate,
-        updatedAt: currentDate,
-        tags: [],
-        comments: [],
-        isFavorite: false, // 初始化收藏状态为false
-        noteType: NOTE_TYPES.QUICK // 标记为快速笔记
-      };
-      window.electron.send("add-note", newNote);
-      setQuickNoteContent(""); // 清空输入框
-      
-      // 手动将textarea高度设回最小值
-      if (textareaRef.current) {
-        setTimeout(() => {
-          textareaRef.current.style.height = '84px';
-        }, 0);
-      }
+    
+    // 创建快速笔记
+    const newNote = {
+      id: uuidv4(),
+      title: quickNoteContent.split("\n")[0].substring(0, 30) || "快速笔记",
+      content: quickNoteContent,
+      createdAt: currentDate,
+      updatedAt: currentDate,
+      tags: [],
+      comments: [],
+      isFavorite: false, // 初始化收藏状态为false
+      noteType: NOTE_TYPES.QUICK, // 标记为快速笔记
+      isPinned: false // 初始化置顶状态为false
+    };
+    window.electron.send("add-note", newNote);
+    setQuickNoteContent(""); // 清空输入框
+    
+    // 手动将textarea高度设回最小值
+    if (textareaRef.current) {
+      setTimeout(() => {
+        textareaRef.current.style.height = '84px';
+      }, 0);
     }
   };
 
@@ -638,7 +665,8 @@ const App = () => {
                 onEdit={editNote} 
                 onDelete={deleteNote} 
                 onAddComment={addComment}
-                onToggleFavorite={toggleFavorite} />
+                onToggleFavorite={toggleFavorite}
+                onTogglePin={togglePin} />
             ) : (
               <div style={{
                 display: "flex",
