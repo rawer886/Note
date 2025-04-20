@@ -23,8 +23,8 @@ const globalStyles = `
 const NOTE_TYPES = {
   ALL: "all",
   STANDARD: "standard", // 大笔记
-  QUICK: "quick",       // 快速笔记
-  FAVORITE: "favorite"  // 收藏笔记
+  QUICK: "quick", // 快速笔记
+  FAVORITE: "favorite", // 收藏笔记
 };
 
 const App = () => {
@@ -34,38 +34,40 @@ const App = () => {
   const [sidebarSelectedNoteId, setSidebarSelectedNoteId] = useState(null);
   const [quickNoteContent, setQuickNoteContent] = useState("");
   const [inputFocused, setInputFocused] = useState(false);
+  const [hasSelectedText, setHasSelectedText] = useState(false); // 添加文本选中状态
   const textareaRef = useRef(null);
   const [activeFilter, setActiveFilter] = useState(NOTE_TYPES.ALL); // 当前选中的过滤类型
   const [searchText, setSearchText] = useState(""); // 搜索内容
   const [isSearchFocused, setIsSearchFocused] = useState(false); // 搜索框焦点状态
-  
+  const [isMultilineSelected, setIsMultilineSelected] = useState(false);
+
   // 自动调整textarea高度的简单函数
   const adjustTextareaHeight = (e) => {
     const textarea = e ? e.target : textareaRef.current;
     if (!textarea) return;
-    
+
     // 保存当前滚动位置
     const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
-    
+
     // 如果内容为空，直接设置为最小高度
     if (textarea.value.length === 0) {
-      textarea.style.height = '84px';
+      textarea.style.height = "84px";
       window.scrollTo(0, scrollTop);
       return;
     }
-    
+
     // 先重置高度以便正确获取内容高度
-    textarea.style.height = '0px';
+    textarea.style.height = "0px";
     const scrollHeight = textarea.scrollHeight;
-    
+
     // 设置高度，在最小值和最大值之间
     const newHeight = Math.min(Math.max(scrollHeight, 84), 560);
     textarea.style.height = `${newHeight}px`;
-    
+
     // 恢复滚动位置
     window.scrollTo(0, scrollTop);
   };
-  
+
   // 组件挂载后设置初始高度
   useEffect(() => {
     if (textareaRef.current) {
@@ -73,25 +75,58 @@ const App = () => {
       setTimeout(() => {
         adjustTextareaHeight();
       }, 0);
-      
+
       // 监听窗口大小变化
       const handleResize = () => adjustTextareaHeight();
-      window.addEventListener('resize', handleResize);
-      return () => window.removeEventListener('resize', handleResize);
+      window.addEventListener("resize", handleResize);
+      return () => window.removeEventListener("resize", handleResize);
     }
   }, []);
-  
+
   // 监听内容变化，确保任何情况下的内容变化都能调整高度
   useEffect(() => {
     if (textareaRef.current) {
       if (quickNoteContent.length === 0) {
         // 内容为空时，直接设置最小高度
-        textareaRef.current.style.height = '84px';
+        textareaRef.current.style.height = "84px";
       } else {
         // 有内容时自动调整
         adjustTextareaHeight();
       }
     }
+  }, [quickNoteContent]);
+
+  // 添加一个用于检查选中状态的函数
+  const checkSelection = () => {
+    if (textareaRef.current) {
+      const start = textareaRef.current.selectionStart;
+      const end = textareaRef.current.selectionEnd;
+      setHasSelectedText(start !== end);
+    }
+  };
+
+  // 检查是否选中了多行文本
+  const checkMultilineSelection = () => {
+    if (textareaRef.current) {
+      const start = textareaRef.current.selectionStart;
+      const end = textareaRef.current.selectionEnd;
+      
+      if (start !== end) {
+        const selectedText = quickNoteContent.substring(start, end);
+        setIsMultilineSelected(selectedText.includes("\n"));
+      } else {
+        setIsMultilineSelected(false);
+      }
+    }
+  };
+
+  // 使用定时器定期检查选择状态
+  useEffect(() => {
+    const interval = setInterval(() => {
+      checkSelection();
+      checkMultilineSelection();
+    }, 100);
+    return () => clearInterval(interval);
   }, [quickNoteContent]);
 
   useEffect(() => {
@@ -102,35 +137,38 @@ const App = () => {
       // 监听从主进程返回的数据
       const removeNotesListener = window.electron.receive("notes-data", (data) => {
         // 确保所有笔记都有类型标识和收藏属性
-        const notesWithTypes = data.map(note => {
+        const notesWithTypes = data.map((note) => {
           let updatedNote = { ...note };
-          
+
           // 确保有笔记类型
           if (!updatedNote.noteType) {
             updatedNote.noteType = NOTE_TYPES.STANDARD;
           }
-          
+
           // 确保有收藏属性
           if (updatedNote.isFavorite === undefined) {
             updatedNote.isFavorite = false;
           }
-          
+
           // 确保有置顶属性
           if (updatedNote.isPinned === undefined) {
             updatedNote.isPinned = false;
           }
-          
+
           return updatedNote;
         });
-        
+
         // 调试：打印所有笔记的收藏状态
-        console.log('接收到的笔记数据:', notesWithTypes.map(n => ({
-          id: n.id,
-          title: n.title,
-          isFavorite: n.isFavorite,
-          isPinned: n.isPinned
-        })));
-        
+        console.log(
+          "接收到的笔记数据:",
+          notesWithTypes.map((n) => ({
+            id: n.id,
+            title: n.title,
+            isFavorite: n.isFavorite,
+            isPinned: n.isPinned,
+          }))
+        );
+
         setNotes(notesWithTypes);
       });
 
@@ -202,7 +240,7 @@ const App = () => {
 
   // 收藏/取消收藏笔记
   const toggleFavorite = (noteId) => {
-    console.log('调用了toggleFavorite，笔记ID:', noteId);
+    console.log("调用了toggleFavorite，笔记ID:", noteId);
     if (window.electron) {
       window.electron.send("toggle-favorite", noteId);
     }
@@ -210,7 +248,7 @@ const App = () => {
 
   // 置顶/取消置顶笔记
   const togglePin = (noteId) => {
-    console.log('调用了togglePin，笔记ID:', noteId);
+    console.log("调用了togglePin，笔记ID:", noteId);
     if (window.electron) {
       window.electron.send("toggle-pin", noteId);
     }
@@ -280,37 +318,35 @@ const App = () => {
       // 首先按置顶状态排序
       if (a.isPinned && !b.isPinned) return -1;
       if (!a.isPinned && b.isPinned) return 1;
-      
+
       // 如果都是置顶的，则按照置顶时间排序（如果有的话）
       if (a.isPinned && b.isPinned && a.pinnedAt && b.pinnedAt) {
         return new Date(b.pinnedAt) - new Date(a.pinnedAt);
       }
-      
+
       // 如果都不是置顶的，或者没有置顶时间，则按创建时间排序
       return new Date(b.createdAt) - new Date(a.createdAt);
     });
-    
+
     // 先进行类型过滤
     let filteredNotes = sortedNotes;
     if (activeFilter === NOTE_TYPES.FAVORITE) {
       // 收藏过滤
-      filteredNotes = sortedNotes.filter(note => note.isFavorite === true);
+      filteredNotes = sortedNotes.filter((note) => note.isFavorite === true);
     } else if (activeFilter !== NOTE_TYPES.ALL) {
       // 其他类型过滤
-      filteredNotes = sortedNotes.filter(note => note.noteType === activeFilter);
+      filteredNotes = sortedNotes.filter((note) => note.noteType === activeFilter);
     }
-    
+
     // 如果没有搜索内容，直接返回类型过滤结果
     if (!searchText.trim()) {
       return filteredNotes;
     }
-    
+
     // 根据搜索内容进一步过滤
     const searchLower = searchText.toLowerCase().trim();
-    return filteredNotes.filter(note => 
-      note.title.toLowerCase().includes(searchLower) || 
-      note.content.toLowerCase().includes(searchLower) ||
-      (note.tags && note.tags.some(tag => tag.toLowerCase().includes(searchLower)))
+    return filteredNotes.filter(
+      (note) => note.title.toLowerCase().includes(searchLower) || note.content.toLowerCase().includes(searchLower) || (note.tags && note.tags.some((tag) => tag.toLowerCase().includes(searchLower)))
     );
   };
 
@@ -337,7 +373,7 @@ const App = () => {
     if (!quickNoteContent.trim()) return;
 
     const currentDate = new Date().toISOString();
-    
+
     // 创建快速笔记
     const newNote = {
       id: uuidv4(),
@@ -349,15 +385,15 @@ const App = () => {
       comments: [],
       isFavorite: false, // 初始化收藏状态为false
       noteType: NOTE_TYPES.QUICK, // 标记为快速笔记
-      isPinned: false // 初始化置顶状态为false
+      isPinned: false, // 初始化置顶状态为false
     };
     window.electron.send("add-note", newNote);
     setQuickNoteContent(""); // 清空输入框
-    
+
     // 手动将textarea高度设回最小值
     if (textareaRef.current) {
       setTimeout(() => {
-        textareaRef.current.style.height = '84px';
+        textareaRef.current.style.height = "84px";
       }, 0);
     }
   };
@@ -366,7 +402,7 @@ const App = () => {
     <div className="app-container">
       {/* 应用全局样式 */}
       <style>{globalStyles}</style>
-      
+
       {/* 覆盖quick-note-input样式的自定义样式 */}
       <style>{`
         .custom-textarea {
@@ -381,7 +417,7 @@ const App = () => {
           overflow: auto !important;
         }
       `}</style>
-      
+
       <Sidebar notes={notes} onSelectNote={selectNote} onAddNote={addNote} selectedNoteId={sidebarSelectedNoteId} onHomeClick={handleHomeClick} onFavoritesClick={handleFavoritesClick} />
       <div className="main-content">
         {isEditing ? (
@@ -461,13 +497,56 @@ const App = () => {
                       
                       // 在内容变为空时，立即调整高度
                       if (newValue.length === 0) {
-                        e.target.style.height = '84px';
+                        e.target.style.height = "84px";
                       } else {
                         adjustTextareaHeight(e);
                       }
                     }}
-                    onFocus={() => setInputFocused(true)}
-                    onBlur={() => setInputFocused(false)}
+                    onSelect={(e) => {
+                      // 检测是否有文本被选中
+                      const start = e.target.selectionStart;
+                      const end = e.target.selectionEnd;
+                      setHasSelectedText(start !== end);
+                      
+                      // 检查是否选中了多行文本
+                      if (start !== end) {
+                        const selectedText = quickNoteContent.substring(start, end);
+                        setIsMultilineSelected(selectedText.includes("\n"));
+                      }
+                    }}
+                    onMouseUp={() => {
+                      checkSelection();
+                      checkMultilineSelection();
+                    }}
+                    onMouseDown={() => {
+                      checkSelection();
+                      checkMultilineSelection();
+                    }}
+                    onKeyUp={() => {
+                      checkSelection();
+                      checkMultilineSelection();
+                    }}
+                    onKeyDown={() => {
+                      checkSelection();
+                      checkMultilineSelection();
+                    }}
+                    onClick={() => {
+                      checkSelection();
+                      checkMultilineSelection();
+                    }}
+                    onFocus={() => {
+                      setInputFocused(true);
+                      checkSelection();
+                    }}
+                    onBlur={() => {
+                      setInputFocused(false);
+                      // 不立即清除选中状态，给按钮点击一些时间
+                      setTimeout(() => {
+                        if (!document.activeElement.classList.contains('tool-btn')) {
+                          setHasSelectedText(false);
+                        }
+                      }, 100);
+                    }}
                     style={{
                       width: "100%",
                       minHeight: "84px",
@@ -485,14 +564,571 @@ const App = () => {
                       outline: "none",
                       transition: "height 0.2s ease",
                       overflow: "auto",
-                    }}
-                  ></textarea>
+                    }}></textarea>
                 </div>
                 <div
                   style={{
                     display: "flex",
-                    justifyContent: "flex-end",
+                    justifyContent: "space-between",
+                    alignItems: "center",
                   }}>
+                  <div
+                    className="note-tools"
+                    style={{
+                      display: "flex",
+                      gap: "8px",
+                    }}>
+                    {/* 添加标签按钮 */}
+                    <button
+                      className="tool-btn"
+                      onClick={() => {
+                        const tagText = prompt("请输入标签，多个标签用逗号分隔");
+                        if (tagText) {
+                          const tags = tagText
+                            .split(",")
+                            .map((tag) => tag.trim())
+                            .filter((tag) => tag);
+                          const tagString = tags.map((tag) => `#${tag}`).join(" ");
+                          setQuickNoteContent((prev) => `${prev}${prev ? " " : ""}${tagString}`);
+                        }
+                      }}
+                      style={{
+                        padding: "5px",
+                        width: "30px",
+                        height: "30px",
+                        backgroundColor: "#f5f5f5",
+                        color: "#666",
+                        border: "none",
+                        borderRadius: "6px",
+                        cursor: "pointer",
+                        fontSize: "16px",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                      title="添加标签">
+                      <span>🏷️</span>
+                    </button>
+
+                    {/* H1按钮 */}
+                    <button
+                      className="tool-btn"
+                      onClick={() => {
+                        const headingMarks = "# ";
+                        const textareaEl = textareaRef.current;
+                        const start = textareaEl.selectionStart;
+                        const end = textareaEl.selectionEnd;
+                        const text = quickNoteContent;
+                        const beforeText = text.substring(0, start);
+                        const selectedText = text.substring(start, end);
+                        const afterText = text.substring(end);
+
+                        // 检查是否是行首，如果不是，添加换行符
+                        const needNewLine = beforeText.length > 0 && !beforeText.endsWith("\n");
+                        const newText = beforeText + (needNewLine ? "\n" : "") + headingMarks + selectedText + afterText;
+
+                        setQuickNoteContent(newText);
+
+                        // 将光标移至插入内容后
+                        setTimeout(() => {
+                          const newPosition = beforeText.length + (needNewLine ? 1 : 0) + headingMarks.length + selectedText.length;
+                          textareaEl.focus();
+                          textareaEl.setSelectionRange(newPosition, newPosition);
+                        }, 0);
+                      }}
+                      style={{
+                        padding: "5px",
+                        width: "30px",
+                        height: "30px",
+                        backgroundColor: "#f5f5f5",
+                        color: "#666",
+                        border: "none",
+                        borderRadius: "6px",
+                        cursor: "pointer",
+                        fontSize: "16px",
+                        fontWeight: "bold",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                      title="一级标题">
+                      <span>H1</span>
+                    </button>
+
+                    {/* H2按钮 */}
+                    <button
+                      className="tool-btn"
+                      onClick={() => {
+                        const headingMarks = "## ";
+                        const textareaEl = textareaRef.current;
+                        const start = textareaEl.selectionStart;
+                        const end = textareaEl.selectionEnd;
+                        const text = quickNoteContent;
+                        const beforeText = text.substring(0, start);
+                        const selectedText = text.substring(start, end);
+                        const afterText = text.substring(end);
+
+                        // 检查是否是行首，如果不是，添加换行符
+                        const needNewLine = beforeText.length > 0 && !beforeText.endsWith("\n");
+                        const newText = beforeText + (needNewLine ? "\n" : "") + headingMarks + selectedText + afterText;
+
+                        setQuickNoteContent(newText);
+
+                        // 将光标移至插入内容后
+                        setTimeout(() => {
+                          const newPosition = beforeText.length + (needNewLine ? 1 : 0) + headingMarks.length + selectedText.length;
+                          textareaEl.focus();
+                          textareaEl.setSelectionRange(newPosition, newPosition);
+                        }, 0);
+                      }}
+                      style={{
+                        padding: "5px",
+                        width: "30px",
+                        height: "30px",
+                        backgroundColor: "#f5f5f5",
+                        color: "#666",
+                        border: "none",
+                        borderRadius: "6px",
+                        cursor: "pointer",
+                        fontSize: "16px",
+                        fontWeight: "bold",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                      title="二级标题">
+                      <span>H2</span>
+                    </button>
+
+                    {/* H3按钮 */}
+                    <button
+                      className="tool-btn"
+                      onClick={() => {
+                        const headingMarks = "### ";
+                        const textareaEl = textareaRef.current;
+                        const start = textareaEl.selectionStart;
+                        const end = textareaEl.selectionEnd;
+                        const text = quickNoteContent;
+                        const beforeText = text.substring(0, start);
+                        const selectedText = text.substring(start, end);
+                        const afterText = text.substring(end);
+
+                        // 检查是否是行首，如果不是，添加换行符
+                        const needNewLine = beforeText.length > 0 && !beforeText.endsWith("\n");
+                        const newText = beforeText + (needNewLine ? "\n" : "") + headingMarks + selectedText + afterText;
+
+                        setQuickNoteContent(newText);
+
+                        // 将光标移至插入内容后
+                        setTimeout(() => {
+                          const newPosition = beforeText.length + (needNewLine ? 1 : 0) + headingMarks.length + selectedText.length;
+                          textareaEl.focus();
+                          textareaEl.setSelectionRange(newPosition, newPosition);
+                        }, 0);
+                      }}
+                      style={{
+                        padding: "5px",
+                        width: "30px",
+                        height: "30px",
+                        backgroundColor: "#f5f5f5",
+                        color: "#666",
+                        border: "none",
+                        borderRadius: "6px",
+                        cursor: "pointer",
+                        fontSize: "16px",
+                        fontWeight: "bold",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                      title="三级标题">
+                      <span>H3</span>
+                    </button>
+
+                    {/* H4按钮 */}
+                    <button
+                      className="tool-btn"
+                      onClick={() => {
+                        const headingMarks = "#### ";
+                        const textareaEl = textareaRef.current;
+                        const start = textareaEl.selectionStart;
+                        const end = textareaEl.selectionEnd;
+                        const text = quickNoteContent;
+                        const beforeText = text.substring(0, start);
+                        const selectedText = text.substring(start, end);
+                        const afterText = text.substring(end);
+
+                        // 检查是否是行首，如果不是，添加换行符
+                        const needNewLine = beforeText.length > 0 && !beforeText.endsWith("\n");
+                        const newText = beforeText + (needNewLine ? "\n" : "") + headingMarks + selectedText + afterText;
+
+                        setQuickNoteContent(newText);
+
+                        // 将光标移至插入内容后
+                        setTimeout(() => {
+                          const newPosition = beforeText.length + (needNewLine ? 1 : 0) + headingMarks.length + selectedText.length;
+                          textareaEl.focus();
+                          textareaEl.setSelectionRange(newPosition, newPosition);
+                        }, 0);
+                      }}
+                      style={{
+                        padding: "5px",
+                        width: "30px",
+                        height: "30px",
+                        backgroundColor: "#f5f5f5",
+                        color: "#666",
+                        border: "none",
+                        borderRadius: "6px",
+                        cursor: "pointer",
+                        fontSize: "16px",
+                        fontWeight: "bold",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                      title="四级标题">
+                      <span>H4</span>
+                    </button>
+
+                    {/* 代码块按钮 */}
+                    <button
+                      className="tool-btn"
+                      onClick={() => {
+                        const textareaEl = textareaRef.current;
+                        if (!textareaEl) return;
+                        
+                        const start = textareaEl.selectionStart;
+                        const end = textareaEl.selectionEnd;
+                        const text = quickNoteContent;
+                        const selectedText = text.substring(start, end);
+                        const beforeText = text.substring(0, start);
+                        const afterText = text.substring(end);
+                        
+                        // 检查是否是行首，如果不是，添加换行符
+                        const needNewLine = beforeText.length > 0 && !beforeText.endsWith("\n");
+                        const newText = beforeText + (needNewLine ? "\n" : "") + "```\n" + selectedText + "\n```" + afterText;
+                        
+                        setQuickNoteContent(newText);
+                        
+                        // 将光标移至代码块中间
+                        setTimeout(() => {
+                          const newPosition = beforeText.length + (needNewLine ? 1 : 0) + 4 + selectedText.length;
+                          textareaEl.focus();
+                          textareaEl.setSelectionRange(newPosition, newPosition);
+                          adjustTextareaHeight();
+                        }, 10);
+                      }}
+                      style={{
+                        padding: "5px",
+                        width: "30px",
+                        height: "30px",
+                        backgroundColor: "#f5f5f5",
+                        color: "#666",
+                        border: "none",
+                        borderRadius: "6px",
+                        cursor: "pointer",
+                        fontSize: "16px",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                      title="代码块">
+                      <span>{"</>"}</span>
+                    </button>
+                    
+                    {/* 待办事项按钮 */}
+                    <button
+                      className="tool-btn"
+                      onClick={() => {
+                        const textareaEl = textareaRef.current;
+                        if (!textareaEl) return;
+                        
+                        const start = textareaEl.selectionStart;
+                        const end = textareaEl.selectionEnd;
+                        const text = quickNoteContent;
+                        const selectedText = text.substring(start, end);
+                        const beforeText = text.substring(0, start);
+                        const afterText = text.substring(end);
+                        
+                        // 添加待办事项格式
+                        let newText;
+                        // 如果有选中文本，将选中的文本作为待办事项的内容
+                        if (selectedText.trim()) {
+                          // 检查是否是行首，如果不是，添加换行符
+                          const needNewLine = beforeText.length > 0 && !beforeText.endsWith("\n");
+                          
+                          // 支持多行待办事项，每行前面添加- [ ] 
+                          const todoText = selectedText
+                            .split("\n")
+                            .map(line => line.trim() ? `- [ ] ${line}` : line)
+                            .join("\n");
+                          
+                          newText = beforeText + (needNewLine ? "\n" : "") + todoText + afterText;
+                        } else {
+                          // 没有选中文本，添加一个空的待办事项
+                          const needNewLine = beforeText.length > 0 && !beforeText.endsWith("\n");
+                          newText = beforeText + (needNewLine ? "\n" : "") + "- [ ] " + afterText;
+                        }
+                        
+                        setQuickNoteContent(newText);
+                        
+                        // 将光标移至合适的位置
+                        setTimeout(() => {
+                          textareaEl.focus();
+                          let newPosition;
+                          
+                          if (selectedText.trim()) {
+                            // 如果有选中的文本，将光标移至最后
+                            const todoTextLength = selectedText
+                              .split("\n")
+                              .map(line => line.trim() ? line.length + 6 : line.length)
+                              .reduce((total, len) => total + len, 0);
+                            
+                            newPosition = beforeText.length + (beforeText.length > 0 && !beforeText.endsWith("\n") ? 1 : 0) + todoTextLength;
+                          } else {
+                            // 如果没有选中的文本，将光标移至待办事项的文本位置
+                            newPosition = beforeText.length + (beforeText.length > 0 && !beforeText.endsWith("\n") ? 1 : 0) + 6;
+                          }
+                          
+                          textareaEl.setSelectionRange(newPosition, newPosition);
+                          adjustTextareaHeight();
+                        }, 10);
+                      }}
+                      style={{
+                        padding: "5px",
+                        width: "30px",
+                        height: "30px",
+                        backgroundColor: "#f5f5f5",
+                        color: "#666",
+                        border: "none",
+                        borderRadius: "6px",
+                        cursor: "pointer",
+                        fontSize: "20px", // 增大字体
+                        fontWeight: "bold", // 加粗字体
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                      title="待办事项">
+                      <span style={{ 
+                        display: "inline-block", 
+                        transform: "scale(1.2)", // 放大图标
+                        marginTop: "-2px" // 微调位置
+                      }}>☐</span>
+                    </button>
+                    
+                    {/* 加粗按钮 */}
+                    <button
+                      className="tool-btn"
+                      onClick={() => {
+                        const textareaEl = textareaRef.current;
+                        if (!textareaEl) return;
+                        
+                        const start = textareaEl.selectionStart;
+                        const end = textareaEl.selectionEnd;
+                        const text = quickNoteContent;
+                        
+                        // 确保有选中的文本
+                        if (start !== end) {
+                          const selectedText = text.substring(start, end);
+                          const beforeText = text.substring(0, start);
+                          const afterText = text.substring(end);
+                          
+                          const newText = beforeText + "**" + selectedText + "**" + afterText;
+                          setQuickNoteContent(newText);
+                          
+                          // 聚焦回文本区域并设置光标位置
+                          setTimeout(() => {
+                            textareaEl.focus();
+                            const newPosition = start + selectedText.length + 4;
+                            textareaEl.setSelectionRange(newPosition, newPosition);
+                            adjustTextareaHeight();
+                          }, 10);
+                        }
+                      }}
+                      disabled={!hasSelectedText}
+                      style={{
+                        padding: "5px",
+                        width: "30px",
+                        height: "30px",
+                        backgroundColor: "#f5f5f5",
+                        color: hasSelectedText ? "#666" : "#ccc",
+                        border: "none",
+                        borderRadius: "6px",
+                        cursor: hasSelectedText ? "pointer" : "not-allowed",
+                        fontSize: "16px",
+                        fontWeight: "bold",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        opacity: hasSelectedText ? 1 : 0.6,
+                      }}
+                      title="加粗">
+                      <span>B</span>
+                    </button>
+
+                    {/* 斜体按钮 */}
+                    <button
+                      className="tool-btn"
+                      onClick={() => {
+                        const textareaEl = textareaRef.current;
+                        if (!textareaEl) return;
+                        
+                        const start = textareaEl.selectionStart;
+                        const end = textareaEl.selectionEnd;
+                        const text = quickNoteContent;
+                        
+                        // 确保有选中的文本
+                        if (start !== end) {
+                          const selectedText = text.substring(start, end);
+                          const beforeText = text.substring(0, start);
+                          const afterText = text.substring(end);
+                          
+                          const newText = beforeText + "_" + selectedText + "_" + afterText;
+                          setQuickNoteContent(newText);
+                          
+                          // 聚焦回文本区域并设置光标位置
+                          setTimeout(() => {
+                            textareaEl.focus();
+                            const newPosition = start + selectedText.length + 2;
+                            textareaEl.setSelectionRange(newPosition, newPosition);
+                            adjustTextareaHeight();
+                          }, 10);
+                        }
+                      }}
+                      disabled={!hasSelectedText}
+                      style={{
+                        padding: "5px",
+                        width: "30px",
+                        height: "30px",
+                        backgroundColor: "#f5f5f5",
+                        color: hasSelectedText ? "#666" : "#ccc",
+                        border: "none",
+                        borderRadius: "6px",
+                        cursor: hasSelectedText ? "pointer" : "not-allowed",
+                        fontSize: "16px",
+                        fontStyle: "italic",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        opacity: hasSelectedText ? 1 : 0.6,
+                      }}
+                      title="斜体">
+                      <span>I</span>
+                    </button>
+
+                    {/* 行内代码按钮 */}
+                    <button
+                      className="tool-btn"
+                      onClick={() => {
+                        const textareaEl = textareaRef.current;
+                        if (!textareaEl) return;
+                        
+                        const start = textareaEl.selectionStart;
+                        const end = textareaEl.selectionEnd;
+                        const text = quickNoteContent;
+                        
+                        // 选中文本的情况
+                        if (start !== end) {
+                          const selectedText = text.substring(start, end);
+                          
+                          // 如果选中文本包含换行符，不做任何操作
+                          if (selectedText.includes("\n")) return;
+                          
+                          const beforeText = text.substring(0, start);
+                          const afterText = text.substring(end);
+                          
+                          const newText = beforeText + "`" + selectedText + "`" + afterText;
+                          setQuickNoteContent(newText);
+                          
+                          // 聚焦回文本区域并设置光标位置
+                          setTimeout(() => {
+                            textareaEl.focus();
+                            const newPosition = start + selectedText.length + 2;
+                            textareaEl.setSelectionRange(newPosition, newPosition);
+                            adjustTextareaHeight();
+                          }, 10);
+                        } else {
+                          // 未选中文本的情况，在光标位置插入``
+                          const beforeText = text.substring(0, start);
+                          const afterText = text.substring(end);
+                          
+                          const newText = beforeText + "``" + afterText;
+                          setQuickNoteContent(newText);
+                          
+                          // 将光标移至``中间
+                          setTimeout(() => {
+                            textareaEl.focus();
+                            const newPosition = start + 1;
+                            textareaEl.setSelectionRange(newPosition, newPosition);
+                            adjustTextareaHeight();
+                          }, 10);
+                        }
+                      }}
+                      disabled={isMultilineSelected}
+                      style={{
+                        padding: "5px",
+                        width: "30px",
+                        height: "30px",
+                        backgroundColor: "#f5f5f5",
+                        color: isMultilineSelected ? "#ccc" : "#666",
+                        border: "none",
+                        borderRadius: "6px",
+                        cursor: isMultilineSelected ? "not-allowed" : "pointer",
+                        fontSize: "16px",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        opacity: isMultilineSelected ? 0.6 : 1,
+                      }}
+                      title={isMultilineSelected ? "多行文本不能设置为行内代码" : "行内代码"}>
+                      <span>{"``"}</span>
+                    </button>
+
+                    {/* 引用按钮 */}
+                    <button
+                      className="tool-btn"
+                      onClick={() => {
+                        const textareaEl = textareaRef.current;
+                        const start = textareaEl.selectionStart;
+                        const end = textareaEl.selectionEnd;
+                        const text = quickNoteContent;
+                        const selectedText = text.substring(start, end);
+                        const beforeText = text.substring(0, start);
+                        const afterText = text.substring(end);
+
+                        // 检查是否是行首，如果不是，添加换行符
+                        const needNewLine = beforeText.length > 0 && !beforeText.endsWith("\n");
+                        const newText = beforeText + (needNewLine ? "\n" : "") + "> " + selectedText + afterText;
+
+                        setQuickNoteContent(newText);
+
+                        // 将光标移至引用内容后
+                        setTimeout(() => {
+                          const newPosition = beforeText.length + (needNewLine ? 1 : 0) + 2 + selectedText.length;
+                          textareaEl.focus();
+                          textareaEl.setSelectionRange(newPosition, newPosition);
+                        }, 0);
+                      }}
+                      style={{
+                        padding: "5px",
+                        width: "30px",
+                        height: "30px",
+                        backgroundColor: "#f5f5f5",
+                        color: "#666",
+                        border: "none",
+                        borderRadius: "6px",
+                        cursor: "pointer",
+                        fontSize: "16px",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                      title="引用">
+                      <span>{`>`}</span>
+                    </button>
+                  </div>
+
                   <button
                     className="publish-btn"
                     onClick={handleQuickNotePublish}
@@ -513,21 +1149,25 @@ const App = () => {
                 </div>
               </div>
             </div>
-            
+
             {/* 添加笔记过滤导航栏 */}
-            <div className="note-filter-tabs" style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              borderBottom: "1px solid #eaeaea",
-              marginBottom: "20px",
-              padding: "0 0 10px 0"
-            }}>
-              <div className="filter-buttons" style={{
-                display: "flex"
+            <div
+              className="note-filter-tabs"
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                borderBottom: "1px solid #eaeaea",
+                marginBottom: "20px",
+                padding: "0 0 10px 0",
               }}>
-                <button 
-                  className={`filter-tab ${activeFilter === NOTE_TYPES.ALL ? 'active' : ''}`}
+              <div
+                className="filter-buttons"
+                style={{
+                  display: "flex",
+                }}>
+                <button
+                  className={`filter-tab ${activeFilter === NOTE_TYPES.ALL ? "active" : ""}`}
                   onClick={() => setActiveFilter(NOTE_TYPES.ALL)}
                   style={{
                     padding: "8px 16px",
@@ -540,12 +1180,11 @@ const App = () => {
                     fontWeight: "500",
                     cursor: "pointer",
                     transition: "all 0.2s ease",
-                  }}
-                >
+                  }}>
                   全部
                 </button>
-                <button 
-                  className={`filter-tab ${activeFilter === NOTE_TYPES.QUICK ? 'active' : ''}`}
+                <button
+                  className={`filter-tab ${activeFilter === NOTE_TYPES.QUICK ? "active" : ""}`}
                   onClick={() => setActiveFilter(NOTE_TYPES.QUICK)}
                   style={{
                     padding: "8px 16px",
@@ -558,12 +1197,11 @@ const App = () => {
                     fontWeight: "500",
                     cursor: "pointer",
                     transition: "all 0.2s ease",
-                  }}
-                >
+                  }}>
                   快速笔记
                 </button>
-                <button 
-                  className={`filter-tab ${activeFilter === NOTE_TYPES.FAVORITE ? 'active' : ''}`}
+                <button
+                  className={`filter-tab ${activeFilter === NOTE_TYPES.FAVORITE ? "active" : ""}`}
                   onClick={() => setActiveFilter(NOTE_TYPES.FAVORITE)}
                   style={{
                     padding: "8px 16px",
@@ -576,12 +1214,11 @@ const App = () => {
                     fontWeight: "500",
                     cursor: "pointer",
                     transition: "all 0.2s ease",
-                  }}
-                >
+                  }}>
                   收藏
                 </button>
-                <button 
-                  className={`filter-tab ${activeFilter === NOTE_TYPES.STANDARD ? 'active' : ''}`}
+                <button
+                  className={`filter-tab ${activeFilter === NOTE_TYPES.STANDARD ? "active" : ""}`}
                   onClick={() => setActiveFilter(NOTE_TYPES.STANDARD)}
                   style={{
                     padding: "8px 16px",
@@ -594,27 +1231,29 @@ const App = () => {
                     fontWeight: "500",
                     cursor: "pointer",
                     transition: "all 0.2s ease",
-                  }}
-                >
+                  }}>
                   大笔记
                 </button>
               </div>
-              
+
               {/* 搜索框 */}
-              <div className="search-container" style={{
-                position: "relative",
-                display: "flex",
-                alignItems: "center"
-              }}>
-                <div style={{
-                  position: "absolute",
-                  left: "10px",
-                  color: "#999",
+              <div
+                className="search-container"
+                style={{
+                  position: "relative",
                   display: "flex",
-                  alignItems: "center"
+                  alignItems: "center",
                 }}>
+                <div
+                  style={{
+                    position: "absolute",
+                    left: "10px",
+                    color: "#999",
+                    display: "flex",
+                    alignItems: "center",
+                  }}>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
+                    <path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
                   </svg>
                 </div>
                 <input
@@ -632,7 +1271,7 @@ const App = () => {
                     borderRadius: "16px",
                     backgroundColor: "#f9f9f9",
                     outline: "none",
-                    transition: "all 0.2s ease"
+                    transition: "all 0.2s ease",
                   }}
                 />
                 {searchText && (
@@ -648,46 +1287,37 @@ const App = () => {
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
-                      padding: "0"
-                    }}
-                  >
+                      padding: "0",
+                    }}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
-                      <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+                      <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
                     </svg>
                   </button>
                 )}
               </div>
             </div>
-            
+
             {/* 笔记列表或空结果提示 */}
             {getFilteredNotes().length > 0 ? (
-              <NoteList notes={getFilteredNotes()} 
-                onEdit={editNote} 
-                onDelete={deleteNote} 
-                onAddComment={addComment}
-                onToggleFavorite={toggleFavorite}
-                onTogglePin={togglePin} />
+              <NoteList notes={getFilteredNotes()} onEdit={editNote} onDelete={deleteNote} onAddComment={addComment} onToggleFavorite={toggleFavorite} onTogglePin={togglePin} />
             ) : (
-              <div style={{
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-                padding: "60px 0",
-                color: "#666",
-                backgroundColor: "#f9f9f9",
-                borderRadius: "8px",
-                margin: "30px 0"
-              }}>
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  padding: "60px 0",
+                  color: "#666",
+                  backgroundColor: "#f9f9f9",
+                  borderRadius: "8px",
+                  margin: "30px 0",
+                }}>
                 <svg width="64" height="64" viewBox="0 0 24 24" fill="#ccc" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
+                  <path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
                 </svg>
-                <h3 style={{ marginTop: "20px", fontSize: "18px" }}>
-                  {searchText ? "没有找到匹配的笔记" : "当前分类下没有笔记"}
-                </h3>
-                <p style={{ fontSize: "14px", color: "#999", margin: "10px 0 0 0" }}>
-                  {searchText ? "请尝试使用其他关键词" : "创建一个新的笔记吧"}
-                </p>
+                <h3 style={{ marginTop: "20px", fontSize: "18px" }}>{searchText ? "没有找到匹配的笔记" : "当前分类下没有笔记"}</h3>
+                <p style={{ fontSize: "14px", color: "#999", margin: "10px 0 0 0" }}>{searchText ? "请尝试使用其他关键词" : "创建一个新的笔记吧"}</p>
               </div>
             )}
           </>
