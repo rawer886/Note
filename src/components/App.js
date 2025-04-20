@@ -24,7 +24,8 @@ const NOTE_TYPES = {
   ALL: "all",
   STANDARD: "standard", // 大笔记
   QUICK: "quick",       // 快速笔记
-  SHARED: "shared"      // 转发笔记
+  SHARED: "shared",     // 转发笔记
+  FAVORITE: "favorite"  // 收藏笔记
 };
 
 const App = () => {
@@ -178,6 +179,13 @@ const App = () => {
     }
   };
 
+  // 收藏/取消收藏笔记
+  const toggleFavorite = (noteId) => {
+    if (window.electron) {
+      window.electron.send("toggle-favorite", noteId);
+    }
+  };
+
   const saveNote = (noteData) => {
     const currentDate = new Date().toISOString();
 
@@ -240,7 +248,11 @@ const App = () => {
     
     // 先进行类型过滤
     let filteredNotes = sortedNotes;
-    if (activeFilter !== NOTE_TYPES.ALL) {
+    if (activeFilter === NOTE_TYPES.FAVORITE) {
+      // 收藏过滤
+      filteredNotes = sortedNotes.filter(note => note.isFavorite === true);
+    } else if (activeFilter !== NOTE_TYPES.ALL) {
+      // 其他类型过滤
       filteredNotes = sortedNotes.filter(note => note.noteType === activeFilter);
     }
     
@@ -266,6 +278,14 @@ const App = () => {
     setSidebarSelectedNoteId(null);
     setSelectedNote(null);
     setIsEditing(false);
+  };
+
+  // 添加收藏按钮的处理函数
+  const handleFavoritesClick = () => {
+    setSidebarSelectedNoteId(null);
+    setSelectedNote(null);
+    setIsEditing(false);
+    setActiveFilter(NOTE_TYPES.FAVORITE);
   };
 
   // 添加快速创建笔记的函数
@@ -317,7 +337,7 @@ const App = () => {
         }
       `}</style>
       
-      <Sidebar notes={notes} onSelectNote={selectNote} onAddNote={addNote} selectedNoteId={sidebarSelectedNoteId} onHomeClick={handleHomeClick} />
+      <Sidebar notes={notes} onSelectNote={selectNote} onAddNote={addNote} selectedNoteId={sidebarSelectedNoteId} onHomeClick={handleHomeClick} onFavoritesClick={handleFavoritesClick} />
       <div className="main-content">
         {isEditing ? (
           <NoteForm note={selectedNote} onSave={saveNote} onCancel={cancelEdit} />
@@ -335,6 +355,9 @@ const App = () => {
                       </button>
                       <button className="note-btn delete-btn" onClick={() => deleteNote(note.id)} data-tooltip="删除笔记">
                         删除
+                      </button>
+                      <button className="note-btn" onClick={() => toggleFavorite(note.id)} data-tooltip={note.isFavorite ? "取消收藏" : "收藏笔记"}>
+                        {note.isFavorite ? "取消收藏" : "收藏"}
                       </button>
                       <button className="note-btn" onClick={() => exportNote(note)} data-tooltip="导出笔记">
                         导出
@@ -477,24 +500,6 @@ const App = () => {
                   全部
                 </button>
                 <button 
-                  className={`filter-tab ${activeFilter === NOTE_TYPES.STANDARD ? 'active' : ''}`}
-                  onClick={() => setActiveFilter(NOTE_TYPES.STANDARD)}
-                  style={{
-                    padding: "8px 16px",
-                    marginRight: "12px",
-                    border: "none",
-                    borderRadius: "16px",
-                    backgroundColor: activeFilter === NOTE_TYPES.STANDARD ? "#ff8140" : "#f5f5f5",
-                    color: activeFilter === NOTE_TYPES.STANDARD ? "#fff" : "#666",
-                    fontSize: "14px",
-                    fontWeight: "500",
-                    cursor: "pointer",
-                    transition: "all 0.2s ease",
-                  }}
-                >
-                  大笔记
-                </button>
-                <button 
                   className={`filter-tab ${activeFilter === NOTE_TYPES.QUICK ? 'active' : ''}`}
                   onClick={() => setActiveFilter(NOTE_TYPES.QUICK)}
                   style={{
@@ -513,6 +518,24 @@ const App = () => {
                   快速笔记
                 </button>
                 <button 
+                  className={`filter-tab ${activeFilter === NOTE_TYPES.FAVORITE ? 'active' : ''}`}
+                  onClick={() => setActiveFilter(NOTE_TYPES.FAVORITE)}
+                  style={{
+                    padding: "8px 16px",
+                    marginRight: "12px",
+                    border: "none",
+                    borderRadius: "16px",
+                    backgroundColor: activeFilter === NOTE_TYPES.FAVORITE ? "#ff8140" : "#f5f5f5",
+                    color: activeFilter === NOTE_TYPES.FAVORITE ? "#fff" : "#666",
+                    fontSize: "14px",
+                    fontWeight: "500",
+                    cursor: "pointer",
+                    transition: "all 0.2s ease",
+                  }}
+                >
+                  收藏
+                </button>
+                <button 
                   className={`filter-tab ${activeFilter === NOTE_TYPES.SHARED ? 'active' : ''}`}
                   onClick={() => setActiveFilter(NOTE_TYPES.SHARED)}
                   style={{
@@ -529,6 +552,24 @@ const App = () => {
                   }}
                 >
                   转发
+                </button>
+                <button 
+                  className={`filter-tab ${activeFilter === NOTE_TYPES.STANDARD ? 'active' : ''}`}
+                  onClick={() => setActiveFilter(NOTE_TYPES.STANDARD)}
+                  style={{
+                    padding: "8px 16px",
+                    marginRight: "12px",
+                    border: "none",
+                    borderRadius: "16px",
+                    backgroundColor: activeFilter === NOTE_TYPES.STANDARD ? "#ff8140" : "#f5f5f5",
+                    color: activeFilter === NOTE_TYPES.STANDARD ? "#fff" : "#666",
+                    fontSize: "14px",
+                    fontWeight: "500",
+                    cursor: "pointer",
+                    transition: "all 0.2s ease",
+                  }}
+                >
+                  大笔记
                 </button>
               </div>
               
