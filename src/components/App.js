@@ -154,6 +154,11 @@ const App = () => {
           if (updatedNote.isPinned === undefined) {
             updatedNote.isPinned = false;
           }
+          
+          // 确保有快速访问属性
+          if (updatedNote.isQuickAccess === undefined) {
+            updatedNote.isQuickAccess = false;
+          }
 
           return updatedNote;
         });
@@ -166,6 +171,7 @@ const App = () => {
             title: n.title,
             isFavorite: n.isFavorite,
             isPinned: n.isPinned,
+            isQuickAccess: n.isQuickAccess
           }))
         );
 
@@ -253,6 +259,43 @@ const App = () => {
       window.electron.send("toggle-pin", noteId);
     }
   };
+  
+  // 添加/移除快速访问
+  const toggleQuickAccess = (noteId) => {
+    console.log("调用了toggleQuickAccess，笔记ID:", noteId);
+    
+    // 调试: 查看当前笔记的状态
+    const currentNote = notes.find(note => note.id === noteId);
+    console.log("当前笔记信息:", {
+      id: currentNote?.id,
+      title: currentNote?.title,
+      isQuickAccess: currentNote?.isQuickAccess
+    });
+    
+    if (window.electron) {
+      console.log("准备发送toggle-quick-access消息");
+      window.electron.send("toggle-quick-access", noteId);
+      
+      // 测试: 模拟延迟后查看notes状态
+      setTimeout(() => {
+        const updatedNote = notes.find(note => note.id === noteId);
+        console.log("2秒后笔记状态:", {
+          id: updatedNote?.id,
+          title: updatedNote?.title,
+          isQuickAccess: updatedNote?.isQuickAccess
+        });
+        
+        console.log("快速访问笔记列表:", 
+          notes.filter(note => note.isQuickAccess).map(n => ({
+            id: n.id,
+            title: n.title
+          }))
+        );
+      }, 2000);
+    } else {
+      console.error("electron对象不可用，无法发送消息");
+    }
+  };
 
   const saveNote = (noteData) => {
     const currentDate = new Date().toISOString();
@@ -277,6 +320,7 @@ const App = () => {
           isFavorite: false, // 初始化收藏状态为false
           noteType: NOTE_TYPES.STANDARD, // 标记为大笔记
           isPinned: false, // 初始化置顶状态为false
+          isQuickAccess: false, // 初始化快速访问状态为false
         };
         window.electron.send("add-note", newNote);
       }
@@ -333,6 +377,9 @@ const App = () => {
     if (activeFilter === NOTE_TYPES.FAVORITE) {
       // 收藏过滤
       filteredNotes = sortedNotes.filter((note) => note.isFavorite === true);
+    } else if (activeFilter === "quick-access") {
+      // 快速访问过滤
+      filteredNotes = sortedNotes.filter((note) => note.isQuickAccess === true);
     } else if (activeFilter !== NOTE_TYPES.ALL) {
       // 其他类型过滤
       filteredNotes = sortedNotes.filter((note) => note.noteType === activeFilter);
@@ -368,6 +415,15 @@ const App = () => {
     setActiveFilter(NOTE_TYPES.FAVORITE);
   };
 
+  // 添加快速访问按钮的处理函数
+  const handleQuickAccessClick = () => {
+    setSidebarSelectedNoteId(null);
+    setSelectedNote(null);
+    setIsEditing(false);
+    // 创建一个快速访问的过滤器
+    setActiveFilter("quick-access");
+  };
+
   // 添加快速创建笔记的函数
   const handleQuickNotePublish = () => {
     if (!quickNoteContent.trim()) return;
@@ -386,6 +442,7 @@ const App = () => {
       isFavorite: false, // 初始化收藏状态为false
       noteType: NOTE_TYPES.QUICK, // 标记为快速笔记
       isPinned: false, // 初始化置顶状态为false
+      isQuickAccess: true, // 快速笔记默认添加到快速访问
     };
     window.electron.send("add-note", newNote);
     setQuickNoteContent(""); // 清空输入框
@@ -418,7 +475,15 @@ const App = () => {
         }
       `}</style>
 
-      <Sidebar notes={notes} onSelectNote={selectNote} onAddNote={addNote} selectedNoteId={sidebarSelectedNoteId} onHomeClick={handleHomeClick} onFavoritesClick={handleFavoritesClick} />
+      <Sidebar 
+        notes={notes} 
+        onSelectNote={selectNote} 
+        onAddNote={addNote} 
+        selectedNoteId={sidebarSelectedNoteId} 
+        onHomeClick={handleHomeClick} 
+        onFavoritesClick={handleFavoritesClick}
+        onQuickAccessClick={handleQuickAccessClick}
+      />
       <div className="main-content">
         {isEditing ? (
           <NoteForm note={selectedNote} onSave={saveNote} onCancel={cancelEdit} />
@@ -439,6 +504,9 @@ const App = () => {
                       </button>
                       <button className="note-btn" onClick={() => toggleFavorite(note.id)} data-tooltip={note.isFavorite ? "取消收藏" : "收藏笔记"}>
                         {note.isFavorite ? "取消收藏" : "收藏"}
+                      </button>
+                      <button className="note-btn" onClick={() => toggleQuickAccess(note.id)} data-tooltip={note.isQuickAccess ? "从快速访问移除" : "添加到快速访问"}>
+                        {note.isQuickAccess ? "移除快速访问" : "添加到快速访问"}
                       </button>
                       <button className="note-btn" onClick={() => exportNote(note)} data-tooltip="导出笔记">
                         导出
@@ -1299,7 +1367,15 @@ const App = () => {
 
             {/* 笔记列表或空结果提示 */}
             {getFilteredNotes().length > 0 ? (
-              <NoteList notes={getFilteredNotes()} onEdit={editNote} onDelete={deleteNote} onAddComment={addComment} onToggleFavorite={toggleFavorite} onTogglePin={togglePin} />
+              <NoteList 
+                notes={getFilteredNotes()} 
+                onEdit={editNote} 
+                onDelete={deleteNote} 
+                onAddComment={addComment} 
+                onToggleFavorite={toggleFavorite} 
+                onTogglePin={togglePin} 
+                onToggleQuickAccess={toggleQuickAccess} 
+              />
             ) : (
               <div
                 style={{

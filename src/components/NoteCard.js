@@ -10,7 +10,7 @@ const NOTE_TYPES = {
   FAVORITE: "favorite", // 收藏笔记
 };
 
-const NoteCard = ({ note, onEdit, onDelete, onAddComment, onToggleFavorite, onTogglePin }) => {
+const NoteCard = ({ note, onEdit, onDelete, onAddComment, onToggleFavorite, onTogglePin, onToggleQuickAccess }) => {
   const [showComments, setShowComments] = useState(false);
   const [commentText, setCommentText] = useState("");
   const [showMenu, setShowMenu] = useState(false);
@@ -113,6 +113,17 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment, onToggleFavorite, onTo
     setShowMenu(false);
   };
 
+  // 处理快速访问功能
+  const handleToggleQuickAccess = () => {
+    console.log("切换快速访问状态:", note.id, "当前状态:", note.isQuickAccess);
+    if (onToggleQuickAccess) {
+      onToggleQuickAccess(note.id);
+    } else {
+      console.log("警告: onToggleQuickAccess 函数未提供");
+    }
+    setShowMenu(false);
+  };
+
   // 确认删除处理
   const handleDeleteConfirm = () => {
     setShowDeleteConfirm(true);
@@ -202,18 +213,17 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment, onToggleFavorite, onTo
       <div className="note-header">
         <div className="note-title">
           {note.isPinned && (
-            <svg 
-              width="16" 
-              height="16" 
-              viewBox="0 0 24 24" 
-              fill="#ff8140" 
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="#ff8140"
               xmlns="http://www.w3.org/2000/svg"
               style={{
                 transform: "rotate(-15deg)",
                 marginRight: "6px",
-                verticalAlign: "middle"
-              }}
-            >
+                verticalAlign: "middle",
+              }}>
               <path d="M14,4v5c0,1.12,0.37,2.16,1,3H9c0.65-0.86,1-1.9,1-3V4H14 M17,2H7C6.45,2,6,2.45,6,3c0,0.55,0.45,1,1,1c0,0,0,0,0,0l1,0 v5c0,1.66-1.34,3-3,3v2h5.97v7l1,1l1-1v-7H19v-2c0,0-1.34,0-3-3V4l1,0c0,0,0,0,0,0c0.55,0,1-0.45,1-1C18,2.45,17.55,2,17,2L17,2z" />
             </svg>
           )}
@@ -271,6 +281,17 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment, onToggleFavorite, onTo
               </div>
               <div
                 className="menu-item"
+                onClick={handleToggleQuickAccess}
+                style={{
+                  padding: "8px 16px",
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                  fontSize: "14px",
+                }}>
+                {note.isQuickAccess ? "取消快捷方式" : "添加快捷方式"}
+              </div>
+              <div
+                className="menu-item"
                 onClick={handleDeleteConfirm}
                 style={{
                   padding: "8px 16px",
@@ -284,7 +305,7 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment, onToggleFavorite, onTo
           )}
         </div>
       </div>
-      
+
       <div
         className="note-date"
         style={{
@@ -294,7 +315,7 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment, onToggleFavorite, onTo
         }}>
         {formatDate(note.createdAt)}
       </div>
-      
+
       <div className="note-tags">
         {note.tags &&
           note.tags.length > 0 &&
@@ -306,7 +327,7 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment, onToggleFavorite, onTo
               </span>
             ))}
       </div>
-      
+
       <div className="note-content">
         <ReactMarkdown>{note.content}</ReactMarkdown>
       </div>

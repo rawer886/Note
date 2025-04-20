@@ -12,7 +12,8 @@ contextBridge.exposeInMainWorld('electron', {
       'delete-note',
       'export-note-to-markdown',
       'toggle-favorite',
-      'toggle-pin'
+      'toggle-pin',
+      'toggle-quick-access'
     ];
     if (validChannels.includes(channel)) {
       ipcRenderer.send(channel, data);

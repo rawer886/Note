@@ -223,6 +223,53 @@ ipcMain.on('toggle-pin', (event, noteId) => {
   }
 });
 
+// 添加/移除快速访问
+ipcMain.on('toggle-quick-access', (event, noteId) => {
+  console.log('主进程收到toggle-quick-access消息，笔记ID:', noteId);
+  const notes = store.get('notes') || [];
+  console.log('存储中总笔记数量:', notes.length);
+  
+  // 打印所有笔记的isQuickAccess状态
+  console.log('当前快速访问笔记列表:', 
+    notes.filter(n => n.isQuickAccess === true).map(n => ({
+      id: n.id,
+      title: n.title
+    }))
+  );
+  
+  const index = notes.findIndex(note => note.id === noteId);
+  console.log('找到的笔记索引:', index);
+  
+  if (index !== -1) {
+    // 记录修改前的状态
+    const oldValue = notes[index].isQuickAccess || false;
+    console.log('修改前的isQuickAccess状态:', oldValue);
+    
+    // 切换快速访问状态
+    notes[index].isQuickAccess = !oldValue;
+    console.log('笔记快速访问状态已更新，新状态:', notes[index].isQuickAccess);
+    
+    // 确保保存到存储中
+    try {
+      store.set('notes', notes);
+      console.log('笔记数据已保存到存储');
+      
+      // 验证保存是否成功
+      const savedNotes = store.get('notes') || [];
+      const savedNote = savedNotes.find(note => note.id === noteId);
+      console.log('保存后从存储中读取的状态:', savedNote?.isQuickAccess);
+      
+      // 发送更新后的笔记数据回渲染进程
+      event.reply('notes-data', notes);
+      console.log('已向渲染进程发送更新后的笔记数据');
+    } catch (error) {
+      console.error('保存笔记数据时出错:', error);
+    }
+  } else {
+    console.log('未找到对应ID的笔记:', noteId);
+  }
+});
+
 // 导出笔记为Markdown文件
 ipcMain.on('export-note-to-markdown', async (event, note) => {
   const { canceled, filePath } = await dialog.showSaveDialog({
