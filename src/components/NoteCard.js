@@ -294,7 +294,7 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment, onToggleFavorite, onTo
                   alignItems: "center",
                   justifyContent: "center",
                 }}>
-                 {note.isQuickAccess ? "取消快捷方式" : "添加快捷方式"}
+                {note.isQuickAccess ? "取消快捷方式" : "添加快捷方式"}
               </div>
               <div
                 className="menu-item"
