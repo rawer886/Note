@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { DragDropContext, Droppable, Draggable } from "react-beautiful-dnd";
 
-const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAccessClick, onSelectNote, selectedNoteId, onQuickAccessReorder, quickAccessOrder = {} }) => {
+const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAccessClick, onSelectNote, selectedNoteId, onQuickAccessReorder, quickAccessOrder = {}, notebooks = [], selectedNotebookId, onSelectNotebook, onAddNotebook, onNotebookReorder, renameNotebook, deleteNotebook, onNotebookTitleClick }) => {
   // 过滤快速访问的笔记
   const quickAccessNotesUnordered = notes.filter((note) => note.isQuickAccess === true);
   
@@ -32,9 +32,17 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
   const [localOrder, setLocalOrder] = useState(null);
   // 新增首页选中状态
   const [isHomeSelected, setIsHomeSelected] = useState(true);
+  // 添加"笔记本"折叠状态
+  const [isNotebookExpanded, setIsNotebookExpanded] = useState(true);
+  // 添加"笔记本"栏目选中状态
+  const [isNotebookTitleSelected, setIsNotebookTitleSelected] = useState(false);
+  // 新增"快速笔记本"选中状态
+  const [isQuickNotebookSelected, setIsQuickNotebookSelected] = useState(false);
 
   // 应用主题色 - 浅红色
   const themeColor = "#ff8140";
+  const defaultColor = "#333";
+  const defaultIconColor = "#666";
   
   // 处理拖拽结束事件
   const handleDragEnd = useCallback((result) => {
@@ -94,7 +102,7 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
         height="16"
         viewBox="0 0 24 24"
         fill="none"
-        stroke={isSelected ? themeColor : "#666"}
+        stroke={isSelected ? themeColor : defaultIconColor}
         strokeWidth="1.5"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -134,6 +142,8 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
     setIsHomeSelected(true);
     setIsQuickAccessTitleSelected(false);
     onHomeClick();
+    setIsNotebookTitleSelected(false);
+    setSelectedNotebookId(null);
   }, [onHomeClick]);
 
   // 当选择快捷方式或笔记时，取消首页选中
@@ -142,6 +152,13 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
       setIsHomeSelected(false);
     }
   }, [isQuickAccessTitleSelected, selectedNoteId]);
+
+  // 笔记本拖拽排序处理
+  const handleNotebookDragEnd = (result) => {
+    if (!result.destination) return;
+    if (result.destination.index === result.source.index) return;
+    onNotebookReorder(result.source.index, result.destination.index);
+  };
 
   return (
     <div
@@ -193,10 +210,10 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
             cursor: "pointer",
             display: "flex",
             alignItems: "center",
-            marginBottom: "8px",
+            marginBottom: "20px",
             marginTop: "10px",
-            paddingLeft: "20px", // 增加左侧内边距
-            position: "relative", // 为了绝对定位图标
+            paddingLeft: "20px",
+            position: "relative",
             backgroundColor: isHomeSelected ? "#f0f0f0" : "transparent",
             borderRadius: "6px",
             transition: "all 0.2s ease",
@@ -210,7 +227,7 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
             height="28"
             viewBox="0 0 28 28"
             fill="none"
-            stroke={isHomeSelected ? themeColor : "#666"}
+            stroke={isHomeSelected ? themeColor : defaultIconColor}
             strokeWidth="2.2"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -220,8 +237,8 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
           <span
             style={{
               fontSize: "14px",
-              color: isHomeSelected ? themeColor : "#666",
-              fontWeight: isHomeSelected ? "500" : "400",
+              color: isHomeSelected ? themeColor : defaultColor,
+              fontWeight: isHomeSelected ? "700" : "400",
               userSelect: "none",
             }}>
             首页
@@ -237,8 +254,8 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
             alignItems: "center",
             marginBottom: "8px",
             marginTop: "10px",
-            paddingLeft: "20px", // 增加左侧内边距
-            position: "relative", // 为了绝对定位箭头
+            paddingLeft: "20px",
+            position: "relative",
           }}>
           {/* 折叠/展开箭头图标 */}
           <div 
@@ -247,20 +264,20 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
               left: "0", 
               top: "50%",
               transform: "translateY(-50%)",
-              width: "24px", // 增加点击区域宽度
-              height: "24px", // 增加点击区域高度
+              width: "24px",
+              height: "24px",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
             }}
             onClick={(e) => {
-              e.stopPropagation(); // 阻止事件冒泡
+              e.stopPropagation();
               setIsQuickAccessExpanded(!isQuickAccessExpanded);
             }}
           >
             <svg
-              width="16"  // 增加SVG图标大小
-              height="16"  // 增加SVG图标大小
+              width="16"
+              height="16"
               viewBox="0 0 24 24"
               fill="none"
               style={{
@@ -274,9 +291,11 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
           {/* 星形图标和文本 - 点击后显示所有快捷方式笔记 */}
           <div 
             onClick={(e) => {
-              e.stopPropagation(); // 阻止事件冒泡
-              setIsQuickAccessTitleSelected(true); // 设置为选中状态
-              onQuickAccessClick(); // 调用父组件传入的事件处理函数
+              e.stopPropagation();
+              setIsQuickAccessTitleSelected(true);
+              onQuickAccessClick();
+              setIsNotebookTitleSelected(false);
+              setSelectedNotebookId(null);
             }}
             style={{ 
               display: "flex", 
@@ -285,7 +304,7 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
               backgroundColor: isQuickAccessTitleSelected ? "#f0f0f0" : "transparent",
               padding: "8px 15px 8px 15px",
               borderRadius: "6px",
-              marginLeft: "-15px", // 补偿左边的内边距，让选中背景能靠近左侧
+              marginLeft: "-15px",
               width: "calc(100% - 10px)",
               transition: "all 0.2s ease",
             }}>
@@ -296,7 +315,7 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
               height="22"
               viewBox="0 0 24 24"
               fill="none"
-              stroke={isQuickAccessTitleSelected ? themeColor : "#666"}
+              stroke={isQuickAccessTitleSelected ? themeColor : defaultIconColor}
               strokeWidth="1"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -307,13 +326,59 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
             <span
               style={{
                 fontSize: "14px",
-                color: isQuickAccessTitleSelected ? themeColor : "#666",
-                fontWeight: isQuickAccessTitleSelected ? "500" : "400",
+                color: isQuickAccessTitleSelected ? themeColor : defaultColor,
+                fontWeight: isQuickAccessTitleSelected ? "700" : "400",
                 userSelect: "none",
               }}>
               快捷方式 ({quickAccessList.length})
             </span>
           </div>
+        </div>
+
+        {/* 快速笔记本栏目 */}
+        <div
+          className="sidebar-section-header"
+          style={{
+            cursor: "pointer",
+            display: "flex",
+            alignItems: "center",
+            marginBottom: "8px",
+            marginTop: "0px",
+            paddingLeft: "20px",
+            fontWeight: "500",
+            fontSize: "14px",
+            color: isQuickNotebookSelected ? themeColor : defaultColor,
+            borderRadius: "6px",
+            backgroundColor: isQuickNotebookSelected ? "#f0f0f0" : "transparent",
+            transition: "all 0.2s ease"
+          }}
+          onClick={() => {
+            setIsQuickNotebookSelected(true);
+            setIsHomeSelected(false);
+            setIsQuickAccessTitleSelected(false);
+            setIsNotebookTitleSelected(false);
+            if (typeof onQuickNotebookClick === 'function') onQuickNotebookClick();
+          }}
+        >
+          {/* 快速笔记本icon */}
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke={isQuickNotebookSelected ? themeColor : defaultIconColor}
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            style={{ marginRight: "6px" }}
+          >
+            <rect x="3" y="4" width="18" height="16" rx="2"/>
+            <path d="M7 4v16" />
+            <path d="M16 8h2" />
+            <circle cx="17" cy="17" r="2" />
+          </svg>
+          <span style={{ flex: 1, color: isQuickNotebookSelected ? themeColor : defaultColor, fontWeight: isQuickNotebookSelected ? '700' : '400' }}>快速笔记本</span>
         </div>
 
         {isQuickAccessExpanded && quickAccessList.length > 0 && (
@@ -379,6 +444,155 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
           </DragDropContext>
         )}
       </div>
+
+      {/* 笔记本栏目 */}
+      <div
+        className="sidebar-section-header"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          marginBottom: "8px",
+          marginTop: "0px",
+          fontWeight: "500",
+          fontSize: "14px",
+          color: isNotebookTitleSelected ? themeColor : defaultColor
+        }}
+        onClick={() => {
+          setIsNotebookTitleSelected(true);
+          setIsHomeSelected(false);
+          setIsQuickAccessTitleSelected(false);
+          if (typeof onNotebookTitleClick === 'function') onNotebookTitleClick();
+        }}
+      >
+        {/* 折叠/展开箭头图标 */}
+        <div
+          style={{
+            marginRight: "6px",
+            cursor: "pointer",
+            width: "18px",
+            height: "18px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center"
+          }}
+          onClick={e => { e.stopPropagation(); setIsNotebookExpanded(!isNotebookExpanded); }}
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            style={{
+              transform: isNotebookExpanded ? "rotate(90deg)" : "rotate(0deg)",
+              transition: "transform 0.2s ease"
+            }}
+          >
+            <path d="M9 6l6 6-6 6" stroke="#888" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </div>
+        {/* 书本/笔记本图标，与快捷方式icon对齐 */}
+        <div style={{ width: '22px', height: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginRight: '6px' }}>
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke={isNotebookTitleSelected ? themeColor : defaultIconColor}
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <rect x="3" y="4" width="18" height="16" rx="2"/>
+            <path d="M7 4v16" />
+            <path d="M16 8h2" />
+          </svg>
+        </div>
+        <span style={{ flex: 1, color: isNotebookTitleSelected ? themeColor : defaultColor, fontWeight: isNotebookTitleSelected ? '700' : '400' }}>笔记本</span>
+        <button
+          style={{
+            background: "none",
+            border: "none",
+            color: "#ff8140",
+            cursor: "pointer",
+            fontSize: "18px",
+            padding: "0 6px"
+          }}
+          title="新建笔记本"
+          onClick={onAddNotebook}
+        >＋</button>
+      </div>
+      {isNotebookExpanded && (
+        <DragDropContext onDragEnd={handleNotebookDragEnd}>
+          <Droppable droppableId="notebook-list">
+            {(provided) => (
+              <div ref={provided.innerRef} {...provided.droppableProps}>
+                {notebooks.sort((a, b) => a.order - b.order).map((notebook, idx) => (
+                  <Draggable key={notebook.id} draggableId={notebook.id} index={idx}>
+                    {(provided, snapshot) => (
+                      <div
+                        ref={provided.innerRef}
+                        {...provided.draggableProps}
+                        {...provided.dragHandleProps}
+                        className={`notebook-item${selectedNotebookId === notebook.id ? " selected" : ""}`}
+                        onClick={() => {
+                          onSelectNotebook(notebook.id);
+                          setIsNotebookTitleSelected(false);
+                        }}
+                        style={{
+                          padding: "8px 0 8px 40px",
+                          margin: "5px 0",
+                          background: selectedNotebookId === notebook.id ? "#f0f0f0" : "transparent",
+                          color: selectedNotebookId === notebook.id ? themeColor : defaultColor,
+                          borderRadius: "6px",
+                          cursor: "pointer",
+                          fontSize: "14px",
+                          fontWeight: selectedNotebookId === notebook.id ? '700' : '400',
+                          userSelect: "none",
+                          display: 'flex',
+                          alignItems: 'center',
+                          ...provided.draggableProps.style
+                        }}
+                      >
+                        {/* icon+名字包裹 */}
+                        <span style={{ display: 'flex', alignItems: 'center' }}>
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="18"
+                            height="18"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke={selectedNotebookId === notebook.id ? themeColor : defaultIconColor}
+                            strokeWidth="1.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <rect x="3" y="4" width="18" height="16" rx="2"/>
+                            <path d="M7 4v16" />
+                            <path d="M16 8h2" />
+                          </svg>
+                          <span style={{ marginLeft: 4, color: selectedNotebookId === notebook.id ? themeColor : defaultColor, fontWeight: selectedNotebookId === notebook.id ? '700' : '400' }}>{notebook.name}</span>
+                        </span>
+                        {/* 右侧按钮 */}
+                        <span style={{marginLeft: 'auto', display: 'flex', alignItems: 'center'}}>
+                          {notebook.id !== 'default' && (
+                            <button
+                              style={{border: 'none', background: 'none', color: '#e55', cursor: 'pointer', fontSize: '15px'}}
+                              title='删除'
+                              onClick={e => { e.stopPropagation(); deleteNotebook(notebook.id); }}
+                            >🗑️</button>
+                          )}
+                        </span>
+                      </div>
+                    )}
+                  </Draggable>
+                ))}
+                {provided.placeholder}
+              </div>
+            )}
+          </Droppable>
+        </DragDropContext>
+      )}
     </div>
   );
 };

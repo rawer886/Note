@@ -198,9 +198,7 @@ ipcMain.on('toggle-favorite', (event, noteId) => {
 
 // 获取快捷方式排序
 ipcMain.on('get-quick-access-order', (event) => {
-  console.log('主进程收到获取快捷方式排序请求');
   const quickAccessOrder = store.get('quickAccessOrder') || {};
-  console.log('返回快捷方式排序数据:', quickAccessOrder);
   event.reply('quick-access-order-data', quickAccessOrder);
 });
 

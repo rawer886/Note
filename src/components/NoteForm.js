@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 
-const NoteForm = ({ note, onSave, onCancel }) => {
+const NoteForm = ({ note, onSave, onCancel, notebooks = [], notebookId }) => {
   const [title, setTitle] = useState(note ? note.title : '');
   const [content, setContent] = useState(note ? note.content : '');
   const [tags, setTags] = useState(note && note.tags ? note.tags.join(', ') : '');
   const [showPreview, setShowPreview] = useState(false);
+  const [selectedNotebookId, setSelectedNotebookId] = useState(note ? (note.notebookId || 'default') : (notebookId || 'default'));
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -18,7 +19,8 @@ const NoteForm = ({ note, onSave, onCancel }) => {
     onSave({
       title,
       content,
-      tags: tagList
+      tags: tagList,
+      notebookId: selectedNotebookId
     });
   };
 
@@ -48,6 +50,19 @@ const NoteForm = ({ note, onSave, onCancel }) => {
             onChange={(e) => setTags(e.target.value)}
             placeholder="标签1, 标签2, 标签3"
           />
+        </div>
+        
+        <div className="form-group">
+          <label htmlFor="notebook">所属笔记本</label>
+          <select
+            id="notebook"
+            value={selectedNotebookId}
+            onChange={e => setSelectedNotebookId(e.target.value)}
+          >
+            {notebooks.map(nb => (
+              <option key={nb.id} value={nb.id}>{nb.name}</option>
+            ))}
+          </select>
         </div>
         
         <div className="form-group">

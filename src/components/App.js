@@ -49,6 +49,21 @@ const App = () => {
   const [localRemovedQuickAccessIds, setLocalRemovedQuickAccessIds] = useState([]); // 本地保存被移除但仍显示在列表的笔记ID
   // 新增: 快捷方式的排序顺序
   const [quickAccessOrder, setQuickAccessOrder] = useState({});
+  // 笔记本相关状态
+  const [notebooks, setNotebooks] = useState(() => {
+    const local = localStorage.getItem('notebooks');
+    if (local) {
+      try {
+        return JSON.parse(local);
+      } catch {
+        return [{ id: 'default', name: '我的笔记本', order: 0 }];
+      }
+    }
+    return [{ id: 'default', name: '我的笔记本', order: 0 }];
+  });
+  const [selectedNotebookId, setSelectedNotebookId] = useState('default');
+  // 新增：控制"所有笔记本"页面显示
+  const [isNotebookView, setIsNotebookView] = useState(false);
 
   // 自动调整textarea高度的简单函数
   const adjustTextareaHeight = (e) => {
@@ -351,6 +366,7 @@ const App = () => {
           ...selectedNote,
           ...noteData,
           updatedAt: currentDate,
+          notebookId: noteData.notebookId || selectedNote.notebookId || 'default',
         };
         window.electron.send("update-note", updatedNote);
       } else {
@@ -365,6 +381,7 @@ const App = () => {
           noteType: NOTE_TYPES.STANDARD, // 标记为大笔记
           isPinned: false, // 初始化置顶状态为false
           isQuickAccess: false, // 初始化快速访问状态为false
+          notebookId: noteData.notebookId || selectedNotebookId || 'default',
         };
         window.electron.send("add-note", newNote);
       }
@@ -555,6 +572,69 @@ const App = () => {
     }
   };
 
+  // 新建笔记本
+  const onAddNotebook = () => {
+    const name = window.prompt('请输入新笔记本名称');
+    if (!name) return;
+    const newNotebook = {
+      id: uuidv4(),
+      name,
+      order: notebooks.length,
+    };
+    setNotebooks([...notebooks, newNotebook]);
+  };
+
+  // 选择笔记本
+  const onSelectNotebook = (notebookId) => {
+    setSelectedNotebookId(notebookId);
+    setSidebarSelectedNoteId(null);
+    setSelectedNote(null);
+    setIsEditing(false);
+    setIsQuickAccessView(false);
+    setActiveFilter(NOTE_TYPES.ALL); // 切换笔记本时默认显示全部
+  };
+
+  // 拖拽排序笔记本
+  const onNotebookReorder = (sourceIndex, destinationIndex) => {
+    const sorted = [...notebooks].sort((a, b) => a.order - b.order);
+    const [removed] = sorted.splice(sourceIndex, 1);
+    sorted.splice(destinationIndex, 0, removed);
+    // 重新赋order
+    const newList = sorted.map((n, idx) => ({ ...n, order: idx }));
+    setNotebooks(newList);
+  };
+
+  // 按笔记本过滤
+  const getNotebookNotes = () => {
+    return getFilteredNotes().filter(note => (note.notebookId || 'default') === selectedNotebookId);
+  };
+
+  // notebooks持久化
+  useEffect(() => {
+    localStorage.setItem('notebooks', JSON.stringify(notebooks));
+  }, [notebooks]);
+
+  // 重命名笔记本
+  const renameNotebook = (notebookId) => {
+    const nb = notebooks.find(n => n.id === notebookId);
+    if (!nb) return;
+    const newName = window.prompt('请输入新的笔记本名称', nb.name);
+    if (!newName || newName === nb.name) return;
+    setNotebooks(notebooks.map(n => n.id === notebookId ? { ...n, name: newName } : n));
+  };
+
+  // 删除笔记本
+  const deleteNotebook = (notebookId) => {
+    if (notebookId === 'default') return; // "我的笔记本"不可删除
+    if (!window.confirm('删除该笔记本会将其下所有笔记移动到"我的笔记本"，确定删除？')) return;
+    // 1. 移动笔记
+    setNotes(notes.map(note => note.notebookId === notebookId ? { ...note, notebookId: 'default' } : note));
+    // 2. 删除笔记本
+    setNotebooks(notebooks.filter(n => n.id !== notebookId));
+    // 3. 如果当前选中的是被删笔记本，切回"我的笔记本"
+    if (selectedNotebookId === notebookId) setSelectedNotebookId('default');
+  };
+
   return (
     <div className="app-container">
       {/* 应用全局样式 */}
@@ -580,15 +660,29 @@ const App = () => {
         onSelectNote={selectNote} 
         onAddNote={addNote} 
         selectedNoteId={sidebarSelectedNoteId} 
-        onHomeClick={handleHomeClick} 
+        onHomeClick={() => { handleHomeClick(); setIsNotebookView(false); }} 
         onFavoritesClick={handleFavoritesClick}
-        onQuickAccessClick={handleQuickAccessClick}
+        onQuickAccessClick={() => { handleQuickAccessClick(); setIsNotebookView(false); }}
         onQuickAccessReorder={handleQuickAccessReorder}
         quickAccessOrder={quickAccessOrder}
+        notebooks={notebooks}
+        selectedNotebookId={selectedNotebookId}
+        onSelectNotebook={(id) => { onSelectNotebook(id); setIsNotebookView(false); }}
+        onAddNotebook={onAddNotebook}
+        onNotebookReorder={onNotebookReorder}
+        renameNotebook={renameNotebook}
+        deleteNotebook={deleteNotebook}
+        onNotebookTitleClick={() => setIsNotebookView(true)}
       />
       <div className="main-content">
         {isEditing ? (
-          <NoteForm note={selectedNote} onSave={saveNote} onCancel={cancelEdit} />
+          <NoteForm 
+            note={selectedNote} 
+            onSave={saveNote} 
+            onCancel={cancelEdit} 
+            notebooks={notebooks}
+            notebookId={selectedNotebookId}
+          />
         ) : sidebarSelectedNoteId ? (
           <div className="single-note-view">
             {notes
@@ -690,6 +784,43 @@ const App = () => {
                     </div>
                   );
                 })}
+            </div>
+          </div>
+        ) : isNotebookView ? (
+          <div className="notebook-view">
+            <div className="quick-access-header" style={{display:'flex',alignItems:'center',justifyContent:'space-between'}}>
+              <h2>所有笔记本 ({notebooks.length})</h2>
+              <button
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#ff8140',
+                  fontSize: '18px',
+                  cursor: 'pointer',
+                  padding: '4px 10px',
+                  borderRadius: '6px',
+                  fontWeight: 500
+                }}
+                onClick={onAddNotebook}
+              >＋ 新建笔记本</button>
+            </div>
+            <div className="quick-access-list">
+              {notebooks.sort((a, b) => a.order - b.order).map(nb => (
+                <div
+                  key={nb.id}
+                  className="quick-access-item"
+                  style={{display:'flex',alignItems:'center',padding:'10px 0',fontSize:'15px'}}
+                  onContextMenu={e => {
+                    e.preventDefault();
+                    renameNotebook(nb.id);
+                  }}
+                >
+                  <span style={{display:'flex',alignItems:'center',marginRight:8}}>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#666" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16" /><path d="M16 8h2" /></svg>
+                  </span>
+                  <span style={{fontWeight: selectedNotebookId === nb.id ? '700' : '500', color: selectedNotebookId === nb.id ? '#ff8140' : '#333'}}>{nb.name}</span>
+                </div>
+              ))}
             </div>
           </div>
         ) : (
@@ -858,9 +989,9 @@ const App = () => {
             </div>
 
             {/* 笔记列表或空结果提示 */}
-            {getFilteredNotes().length > 0 ? (
+            {getNotebookNotes().length > 0 ? (
               <NoteList 
-                notes={getFilteredNotes()} 
+                notes={getNotebookNotes()} 
                 onEdit={editNote} 
                 onDelete={deleteNote} 
                 onAddComment={addComment} 
