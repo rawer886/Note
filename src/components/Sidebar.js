@@ -30,6 +30,8 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
   const [isQuickAccessTitleSelected, setIsQuickAccessTitleSelected] = useState(false);
   // 添加本地拖拽状态，避免依赖父组件更新
   const [localOrder, setLocalOrder] = useState(null);
+  // 新增首页选中状态
+  const [isHomeSelected, setIsHomeSelected] = useState(true);
 
   // 应用主题色 - 浅红色
   const themeColor = "#ff8140";
@@ -127,6 +129,20 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
     return notesToRender;
   }, [orderedQuickAccessNotes, localOrder]);
 
+  // 当选择首页时，重置其他选中状态
+  const handleHomeClick = useCallback(() => {
+    setIsHomeSelected(true);
+    setIsQuickAccessTitleSelected(false);
+    onHomeClick();
+  }, [onHomeClick]);
+
+  // 当选择快捷方式或笔记时，取消首页选中
+  useEffect(() => {
+    if (isQuickAccessTitleSelected || selectedNoteId) {
+      setIsHomeSelected(false);
+    }
+  }, [isQuickAccessTitleSelected, selectedNoteId]);
+
   return (
     <div
       className="sidebar"
@@ -149,24 +165,6 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
           padding: "0 20px", // 增加左右内边距
         }}>
         <button 
-          className="sidebar-btn home-btn"
-          onClick={onHomeClick}
-          style={{
-            backgroundColor: themeColor,
-            color: "white",
-            width: "100%",
-            padding: "12px 15px",
-            border: "none",
-            borderRadius: "6px",
-            cursor: "pointer",
-            fontSize: "14px",
-            fontWeight: "500",
-            transition: "all 0.2s ease",
-            boxShadow: "0 2px 4px rgba(0, 0, 0, 0.1)",
-          }}>
-          首 页
-        </button>
-        <button 
           className="sidebar-btn add-note-btn"
           onClick={onAddNote}
           style={{
@@ -187,7 +185,7 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
         </button>
       </div>
 
-      {/* 快捷方式区域 */}
+      {/* 首页区域 */}
       <div className="sidebar-section">
         <div
           className="sidebar-section-header"
@@ -196,7 +194,49 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
             display: "flex",
             alignItems: "center",
             marginBottom: "8px",
-            marginTop: "20px",
+            marginTop: "10px",
+            paddingLeft: "20px", // 增加左侧内边距
+            position: "relative", // 为了绝对定位图标
+            backgroundColor: isHomeSelected ? "#f0f0f0" : "transparent",
+            borderRadius: "6px",
+            transition: "all 0.2s ease",
+          }}
+          onClick={handleHomeClick}
+        >
+          {/* 首页图标 */}
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="28"
+            height="28"
+            viewBox="0 0 28 28"
+            fill="none"
+            stroke={isHomeSelected ? themeColor : "#666"}
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            style={{ marginRight: "6px", display: "block" }}>
+            <path d="M6 13 Q6 12 7 11 L14 5 L21 11 Q22 12 22 13 V20 Q22 21 21 21 H7 Q6 21 6 20 Z" />
+          </svg>
+          <span
+            style={{
+              fontSize: "14px",
+              color: isHomeSelected ? themeColor : "#666",
+              fontWeight: isHomeSelected ? "500" : "400",
+              userSelect: "none",
+            }}>
+            首页
+          </span>
+        </div>
+
+        {/* 快捷方式区域 */}
+        <div
+          className="sidebar-section-header"
+          style={{
+            cursor: "pointer",
+            display: "flex",
+            alignItems: "center",
+            marginBottom: "8px",
+            marginTop: "10px",
             paddingLeft: "20px", // 增加左侧内边距
             position: "relative", // 为了绝对定位箭头
           }}>
@@ -231,7 +271,6 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
               <path d="M9 6l6 6-6 6" stroke="#888" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </div>
-          
           {/* 星形图标和文本 - 点击后显示所有快捷方式笔记 */}
           <div 
             onClick={(e) => {
@@ -264,7 +303,6 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
               style={{ marginRight: "6px" }}>
               <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
             </svg>
-            
             {/* 快捷方式文本 */}
             <span
               style={{

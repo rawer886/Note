@@ -277,8 +277,8 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment, onToggleFavorite, onTo
                   whiteSpace: "nowrap",
                   fontSize: "14px",
                   display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
+                  alignItems: "left",
+                  justifyContent: "left",
                 }}>
                 {note.isPinned ? "取消置顶" : "置顶"}
               </div>
@@ -291,8 +291,8 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment, onToggleFavorite, onTo
                   whiteSpace: "nowrap",
                   fontSize: "14px",
                   display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
+                  alignItems: "left",
+                  justifyContent: "left",
                 }}>
                 {note.isQuickAccess ? "取消快捷方式" : "添加快捷方式"}
               </div>
@@ -305,8 +305,8 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment, onToggleFavorite, onTo
                   whiteSpace: "nowrap",
                   fontSize: "14px",
                   display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
+                  alignItems: "left",
+                  justifyContent: "left",
                 }}>
                 删除
               </div>
