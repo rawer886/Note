@@ -364,3 +364,146 @@
   -ms-overflow-style: none !important;  /* IE 和 Edge */
   scrollbar-width: none !important;  /* Firefox */
 } 
+
+/* 快捷方式视图样式 */
+.quick-access-view {
+  padding: 20px;
+  width: 100%;
+}
+
+.quick-access-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  border-bottom: 1px solid #eee;
+  padding-bottom: 10px;
+}
+
+.quick-access-header h2 {
+  font-size: 18px;
+  font-weight: 500;
+  color: #333;
+  margin: 0;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: #666;
+}
+
+.sort-dropdown select {
+  padding: 5px 10px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  background-color: #fff;
+  font-size: 14px;
+  color: #333;
+}
+
+.quick-access-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.quick-access-item {
+  display: flex;
+  align-items: center;
+  padding: 10px 15px;
+  border-radius: 4px;
+  background-color: #f8f8f8;
+  cursor: pointer;
+  transition: background-color 0.2s;
+  position: relative;
+}
+
+.quick-access-item:hover {
+  background-color: #f0f0f0;
+}
+
+.item-icon {
+  margin-right: 15px;
+  display: flex;
+  align-items: center;
+}
+
+.item-title {
+  flex: 1;
+  font-size: 14px;
+  color: #333;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: none;
+}
+
+.item-date {
+  margin-right: 15px;
+  font-size: 13px;
+  color: #888;
+  user-select: none;
+}
+
+.item-menu {
+  display: flex;
+  align-items: center;
+}
+
+.item-menu-btn {
+  background: none;
+  border: none;
+  border-radius: 4px;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 18px;
+  color: #888;
+  visibility: hidden;
+}
+
+.quick-access-item:hover .item-menu-btn {
+  visibility: visible;
+}
+
+.item-menu-btn:hover {
+  background-color: #e0e0e0;
+  color: #333;
+}
+
+/* 修改添加和移除按钮样式 */
+.add-btn, .remove-btn {
+  visibility: visible;
+  opacity: 0.8;
+  border-radius: 4px;
+  transition: all 0.2s ease;
+  background: none !important;
+}
+
+.quick-access-item:hover .add-btn,
+.quick-access-item:hover .remove-btn {
+  opacity: 1;
+}
+
+.add-btn:hover {
+  background-color: #e8f4fd !important;
+  color: #4285f4 !important;
+  transform: scale(1.05);
+}
+
+.remove-btn:hover {
+  background-color: #fee8e6 !important;
+  color: #ea4335 !important;
+  transform: scale(1.05);
+}
+
+.add-btn svg, .remove-btn svg {
+  border-radius: 2px;
+  transition: all 0.15s ease;
+} 

@@ -3,6 +3,9 @@ import Sidebar from "./Sidebar";
 import NoteList from "./NoteList";
 import NoteForm from "./NoteForm";
 import { v4 as uuidv4 } from "uuid";
+import { FiPlusCircle } from "react-icons/fi";
+import { FiXCircle } from "react-icons/fi";
+import { FiShare } from "react-icons/fi";
 import "./App.css";
 
 // 添加全局样式来隐藏滚动条
@@ -40,6 +43,10 @@ const App = () => {
   const [searchText, setSearchText] = useState(""); // 搜索内容
   const [isSearchFocused, setIsSearchFocused] = useState(false); // 搜索框焦点状态
   const [isMultilineSelected, setIsMultilineSelected] = useState(false);
+  const [isQuickAccessView, setIsQuickAccessView] = useState(false); // 新增: 控制快捷方式视图的显示
+  const [localRemovedQuickAccessIds, setLocalRemovedQuickAccessIds] = useState([]); // 本地保存被移除但仍显示在列表的笔记ID
+  // 新增: 快捷方式的排序顺序
+  const [quickAccessOrder, setQuickAccessOrder] = useState({});
 
   // 自动调整textarea高度的简单函数
   const adjustTextareaHeight = (e) => {
@@ -129,6 +136,13 @@ const App = () => {
     return () => clearInterval(interval);
   }, [quickNoteContent]);
 
+  // 组件挂载时只请求一次快捷方式排序
+  useEffect(() => {
+    if (window.electron) {
+      window.electron.send("get-quick-access-order");
+    }
+  }, []);
+
   useEffect(() => {
     // 从主进程获取笔记数据
     if (window.electron) {
@@ -178,6 +192,17 @@ const App = () => {
         setNotes(notesWithTypes);
       });
 
+      // 监听排序数据返回
+      const quickAccessOrderListener = window.electron.receive("quick-access-order-data", (orderData) => {
+        console.log("收到快捷方式排序数据:", orderData);
+        if (orderData) {
+          setQuickAccessOrder(orderData);
+          // 强制一次侧边栏重新渲染
+          const tempNotes = [...notes];
+          setNotes(tempNotes);
+        }
+      });
+
       // 监听菜单事件
       const newNoteListener = window.electron.receive("menu-new-note", () => {
         addNote();
@@ -200,6 +225,7 @@ const App = () => {
 
       return () => {
         if (removeNotesListener) removeNotesListener();
+        if (quickAccessOrderListener) quickAccessOrderListener();
         if (newNoteListener) newNoteListener();
         if (exportMarkdownListener) exportMarkdownListener();
         if (importMarkdownListener) importMarkdownListener();
@@ -207,7 +233,7 @@ const App = () => {
     } else {
       console.error("electron对象不可用，无法与主进程通信");
     }
-  }, [notes, sidebarSelectedNoteId]);
+  }, [notes, sidebarSelectedNoteId, quickAccessOrder]);
 
   const addNote = () => {
     setSelectedNote(null);
@@ -297,6 +323,22 @@ const App = () => {
     }
   };
 
+  // 处理快捷方式页面的移除按钮点击
+  const handleQuickAccessRemove = (noteId) => {
+    // 添加到本地移除列表
+    setLocalRemovedQuickAccessIds(prev => [...prev, noteId]);
+    // 更新后端数据
+    toggleQuickAccess(noteId);
+  };
+
+  // 处理快捷方式页面的添加按钮点击
+  const handleQuickAccessAdd = (noteId) => {
+    // 从本地移除列表中删除
+    setLocalRemovedQuickAccessIds(prev => prev.filter(id => id !== noteId));
+    // 更新后端数据
+    toggleQuickAccess(noteId);
+  };
+
   const saveNote = (noteData) => {
     const currentDate = new Date().toISOString();
 
@@ -355,6 +397,50 @@ const App = () => {
     }
   };
 
+  // 处理拖拽排序快捷方式列表
+  const handleQuickAccessReorder = (sourceIndex, destinationIndex) => {
+    console.log("App组件处理快捷方式排序，从", sourceIndex, "移动到", destinationIndex);
+    
+    // 找出所有快捷方式笔记
+    const quickAccessNotes = notes.filter(note => note.isQuickAccess === true);
+    
+    // 重新创建一个已排序的笔记数组 (先按照现有排序)
+    const sortedNotes = [...quickAccessNotes].sort((a, b) => {
+      const orderA = quickAccessOrder[a.id] !== undefined ? quickAccessOrder[a.id] : Number.MAX_SAFE_INTEGER;
+      const orderB = quickAccessOrder[b.id] !== undefined ? quickAccessOrder[b.id] : Number.MAX_SAFE_INTEGER;
+      
+      if (orderA !== orderB) {
+        return orderA - orderB;
+      }
+      
+      return new Date(b.createdAt) - new Date(a.createdAt);
+    });
+    
+    // 重排序
+    const reorderedNotes = [...sortedNotes];
+    const [movedItem] = reorderedNotes.splice(sourceIndex, 1);
+    reorderedNotes.splice(destinationIndex, 0, movedItem);
+    
+    // 创建新的排序对象
+    const newOrder = {};
+    reorderedNotes.forEach((note, index) => {
+      newOrder[note.id] = index;
+    });
+    
+    console.log("App组件新的排序对象:", newOrder);
+    
+    // 立即更新组件状态
+    setQuickAccessOrder(newOrder);
+    
+    // 异步保存到存储
+    setTimeout(() => {
+      if (window.electron) {
+        console.log("保存排序对象到存储:", newOrder);
+        window.electron.send("update-quick-access-order", newOrder);
+      }
+    }, 0);
+  };
+
   // 根据当前过滤器和搜索内容获取笔记
   const getFilteredNotes = () => {
     // 先按时间排序
@@ -366,6 +452,17 @@ const App = () => {
       // 如果都是置顶的，则按照置顶时间排序（如果有的话）
       if (a.isPinned && b.isPinned && a.pinnedAt && b.pinnedAt) {
         return new Date(b.pinnedAt) - new Date(a.pinnedAt);
+      }
+      
+      // 对于快速访问的笔记特殊处理
+      if (activeFilter === "quick-access") {
+        // 使用快捷方式排序
+        const orderA = quickAccessOrder[a.id] !== undefined ? quickAccessOrder[a.id] : Number.MAX_SAFE_INTEGER;
+        const orderB = quickAccessOrder[b.id] !== undefined ? quickAccessOrder[b.id] : Number.MAX_SAFE_INTEGER;
+        
+        if (orderA !== orderB) {
+          return orderA - orderB;
+        }
       }
 
       // 如果都不是置顶的，或者没有置顶时间，则按创建时间排序
@@ -398,13 +495,14 @@ const App = () => {
   };
 
   // 判断是否显示主内容
-  const showMainContent = !isEditing && sidebarSelectedNoteId === null;
+  const showMainContent = !isEditing && sidebarSelectedNoteId === null && !isQuickAccessView;
 
   // 添加首页按钮的处理函数
   const handleHomeClick = () => {
     setSidebarSelectedNoteId(null);
     setSelectedNote(null);
     setIsEditing(false);
+    setIsQuickAccessView(false); // 返回首页视图
   };
 
   // 添加收藏按钮的处理函数
@@ -420,8 +518,8 @@ const App = () => {
     setSidebarSelectedNoteId(null);
     setSelectedNote(null);
     setIsEditing(false);
-    // 创建一个快速访问的过滤器
     setActiveFilter("quick-access");
+    setIsQuickAccessView(true); // 设置显示快捷方式视图
   };
 
   // 添加快速创建笔记的函数
@@ -483,6 +581,8 @@ const App = () => {
         onHomeClick={handleHomeClick} 
         onFavoritesClick={handleFavoritesClick}
         onQuickAccessClick={handleQuickAccessClick}
+        onQuickAccessReorder={handleQuickAccessReorder}
+        quickAccessOrder={quickAccessOrder}
       />
       <div className="main-content">
         {isEditing ? (
@@ -533,6 +633,93 @@ const App = () => {
                   </div>
                 </div>
               ))}
+          </div>
+        ) : isQuickAccessView ? (
+          <div className="quick-access-view">
+            <div className="quick-access-header">
+              <h2>快捷方式列表 ({notes.filter(note => note.isQuickAccess).length})</h2>
+            </div>
+            <div className="quick-access-list">
+              {notes
+                .filter(note => note.isQuickAccess || localRemovedQuickAccessIds.includes(note.id))
+                .map(note => {
+                  const isRemovedLocally = localRemovedQuickAccessIds.includes(note.id);
+                  return (
+                    <div key={note.id} className="quick-access-item" onClick={() => selectNote(note)}>
+                      <div className="item-icon">
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          width="16" 
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="#666"
+                          strokeWidth="1.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round">
+                          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                          <polyline points="14 2 14 8 20 8"></polyline>
+                        </svg>
+                      </div>
+                      <div className="item-title">{note.title}</div>
+                      <div className="item-date">
+                        {new Date(note.updatedAt).toLocaleDateString("zh-CN")}
+                      </div>
+                      <div className="item-menu">
+                        {isRemovedLocally ? (
+                          <button 
+                            className="add-btn"
+                            onClick={(e) => {
+                              e.stopPropagation(); // 阻止事件冒泡
+                              handleQuickAccessAdd(note.id); // 调用添加回快捷方式函数
+                            }}
+                            title="添加到快捷方式"
+                            style={{
+                              background: "none",
+                              border: "none",
+                              borderRadius: "4px",
+                              padding: "5px 8px",
+                              color: "#888",
+                              fontSize: "13px",
+                              cursor: "pointer",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              transition: "all 0.2s",
+                            }}>
+                            <FiPlusCircle size={18} style={{ strokeWidth: 2 }} />
+                            <span style={{ marginLeft: "4px" }}>添加</span>
+                          </button>
+                        ) : (
+                          <button 
+                            className="remove-btn"
+                            onClick={(e) => {
+                              e.stopPropagation(); // 阻止事件冒泡
+                              handleQuickAccessRemove(note.id); // 调用移除快捷方式函数
+                            }}
+                            title="移除快捷方式"
+                            style={{
+                              background: "none",
+                              border: "none",
+                              borderRadius: "4px",
+                              padding: "5px 8px",
+                              color: "#888",
+                              fontSize: "13px",
+                              cursor: "pointer",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              transition: "all 0.2s",
+                            }}>
+                            <FiXCircle size={18} style={{ strokeWidth: 2 }} />
+                            <span style={{ marginLeft: "4px" }}>移除</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
           </div>
         ) : (
           <>
@@ -1193,7 +1380,7 @@ const App = () => {
                         justifyContent: "center",
                       }}
                       title="引用">
-                      <span>{`>`}</span>
+                      <span>{'>'}</span>
                     </button>
                   </div>
 
@@ -1217,7 +1404,6 @@ const App = () => {
                 </div>
               </div>
             </div>
-
             {/* 添加笔记过滤导航栏 */}
             <div
               className="note-filter-tabs"

@@ -1,28 +1,86 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { DragDropContext, Droppable, Draggable } from "react-beautiful-dnd";
 
-const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAccessClick, onSelectNote, selectedNoteId }) => {
+const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAccessClick, onSelectNote, selectedNoteId, onQuickAccessReorder, quickAccessOrder = {} }) => {
   // 过滤快速访问的笔记
-  const quickAccessNotes = notes.filter((note) => note.isQuickAccess === true);
+  const quickAccessNotesUnordered = notes.filter((note) => note.isQuickAccess === true);
+  
+  // 使用useMemo优化排序，避免不必要的重复计算
+  const orderedQuickAccessNotes = useMemo(() => {
+    console.log("重新计算快捷方式排序，笔记数:", quickAccessNotesUnordered.length);
+    console.log("当前排序对象:", quickAccessOrder);
+    
+    // 根据排序对象排序快捷方式笔记
+    return [...quickAccessNotesUnordered].sort((a, b) => {
+      const orderA = quickAccessOrder[a.id] !== undefined ? quickAccessOrder[a.id] : Number.MAX_SAFE_INTEGER;
+      const orderB = quickAccessOrder[b.id] !== undefined ? quickAccessOrder[b.id] : Number.MAX_SAFE_INTEGER;
+      
+      if (orderA !== orderB) {
+        return orderA - orderB;
+      }
+      
+      // 如果没有排序顺序或者顺序相同，则按照创建时间排序
+      return new Date(b.createdAt) - new Date(a.createdAt);
+    });
+  }, [quickAccessNotesUnordered, quickAccessOrder]);
+  
   // 控制快捷方式折叠状态
   const [isQuickAccessExpanded, setIsQuickAccessExpanded] = useState(true);
+  // 添加状态控制快捷方式标题是否被选中
+  const [isQuickAccessTitleSelected, setIsQuickAccessTitleSelected] = useState(false);
+  // 添加本地拖拽状态，避免依赖父组件更新
+  const [localOrder, setLocalOrder] = useState(null);
 
   // 应用主题色 - 浅红色
   const themeColor = "#ff8140";
   
-  // 添加调试日志
-  useEffect(() => {
-    console.log("Sidebar接收到的notes数量:", notes.length);
-    console.log("过滤后的quickAccessNotes数量:", quickAccessNotes.length);
-    if (quickAccessNotes.length > 0) {
-      console.log("快捷方式笔记列表:", 
-        quickAccessNotes.map(note => ({
-          id: note.id,
-          title: note.title,
-          isQuickAccess: note.isQuickAccess
-        }))
-      );
+  // 处理拖拽结束事件
+  const handleDragEnd = useCallback((result) => {
+    // 如果没有目标或者拖到列表外，则不做任何处理
+    if (!result.destination) {
+      console.log("拖拽被取消或无有效目标");
+      return;
     }
-  }, [notes, quickAccessNotes]);
+    
+    // 如果源位置和目标位置相同，也不做处理
+    if (result.destination.index === result.source.index) {
+      console.log("源位置和目标位置相同，无需排序");
+      return;
+    }
+    
+    const sourceIndex = result.source.index;
+    const destinationIndex = result.destination.index;
+    
+    console.log(`拖拽操作：从位置 ${sourceIndex} 移动到位置 ${destinationIndex}`);
+    
+    // 计算新的排序顺序对象
+    const newOrder = {};
+    const reorderedList = [...orderedQuickAccessNotes];
+    const [removed] = reorderedList.splice(sourceIndex, 1);
+    reorderedList.splice(destinationIndex, 0, removed);
+
+    reorderedList.forEach((note, index) => {
+      newOrder[note.id] = index;
+    });
+    
+    // 设置本地排序状态，在父组件更新前保持视觉连续性
+    setLocalOrder(newOrder);
+    
+    // 通知父组件更新持久化存储
+    onQuickAccessReorder(sourceIndex, destinationIndex);
+  }, [orderedQuickAccessNotes, onQuickAccessReorder]);
+
+  // 合并本地顺序和props传入的顺序
+  const effectiveOrder = useMemo(() => {
+    return localOrder || quickAccessOrder;
+  }, [localOrder, quickAccessOrder]);
+
+  // 当父组件更新后，清除本地排序状态
+  useEffect(() => {
+    if (localOrder) {
+      setLocalOrder(null);
+    }
+  }, [quickAccessOrder]);
 
   // 获取笔记图标（基于笔记标题和选中状态）
   const getNoteIcon = (noteTitle, isSelected) => {
@@ -46,6 +104,29 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
     );
   };
 
+  // 当选择某个笔记时重置快捷方式标题的选中状态
+  useEffect(() => {
+    if (selectedNoteId) {
+      setIsQuickAccessTitleSelected(false);
+    }
+  }, [selectedNoteId]);
+
+  // 使用useMemo优化渲染列表，提高性能
+  const quickAccessList = useMemo(() => {
+    // 根据本地状态或props排序
+    const notesToRender = [...orderedQuickAccessNotes];
+    
+    if (localOrder) {
+      notesToRender.sort((a, b) => {
+        const orderA = localOrder[a.id] !== undefined ? localOrder[a.id] : Number.MAX_SAFE_INTEGER;
+        const orderB = localOrder[b.id] !== undefined ? localOrder[b.id] : Number.MAX_SAFE_INTEGER;
+        return orderA - orderB;
+      });
+    }
+    
+    return notesToRender;
+  }, [orderedQuickAccessNotes, localOrder]);
+
   return (
     <div
       className="sidebar"
@@ -67,7 +148,7 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
           marginBottom: "10px",
           padding: "0 20px", // 增加左右内边距
         }}>
-        <button
+        <button 
           className="sidebar-btn home-btn"
           onClick={onHomeClick}
           style={{
@@ -85,7 +166,7 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
           }}>
           首 页
         </button>
-        <button
+        <button 
           className="sidebar-btn add-note-btn"
           onClick={onAddNote}
           style={{
@@ -110,7 +191,6 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
       <div className="sidebar-section">
         <div
           className="sidebar-section-header"
-          onClick={() => setIsQuickAccessExpanded(!isQuickAccessExpanded)}
           style={{
             cursor: "pointer",
             display: "flex",
@@ -120,94 +200,149 @@ const Sidebar = ({ notes, onAddNote, onHomeClick, onFavoritesClick, onQuickAcces
             paddingLeft: "20px", // 增加左侧内边距
             position: "relative", // 为了绝对定位箭头
           }}>
-          {/* 箭头图标 - 调整为左侧 */}
-          <svg
-            width="12"
-            height="12"
-            viewBox="0 0 24 24"
-            fill="none"
+          {/* 折叠/展开箭头图标 */}
+          <div 
             style={{
-              transform: isQuickAccessExpanded ? "rotate(90deg)" : "rotate(0deg)",
-              transition: "transform 0.2s ease",
-              position: "absolute", 
-              left: "6px", // 放置在最左侧
-              top: "5px",
-            }}>
-            <path d="M9 6l6 6-6 6" stroke="#888" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+              position: "absolute",
+              left: "0", 
+              top: "50%",
+              transform: "translateY(-50%)",
+              width: "24px", // 增加点击区域宽度
+              height: "24px", // 增加点击区域高度
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+            onClick={(e) => {
+              e.stopPropagation(); // 阻止事件冒泡
+              setIsQuickAccessExpanded(!isQuickAccessExpanded);
+            }}
+          >
+            <svg
+              width="16"  // 增加SVG图标大小
+              height="16"  // 增加SVG图标大小
+              viewBox="0 0 24 24"
+              fill="none"
+              style={{
+                transform: isQuickAccessExpanded ? "rotate(90deg)" : "rotate(0deg)",
+                transition: "transform 0.2s ease",
+              }}
+            >
+              <path d="M9 6l6 6-6 6" stroke="#888" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </div>
           
-          {/* 星形图标 - 改为轮廓样式，更接近图片 */}
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="22"
-            height="22"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="#666"
-            strokeWidth="1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            style={{ marginRight: "6px" }}>
-            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-          </svg>
-          
-          {/* 快捷方式文本 */}
-          <span
-            style={{
-              fontSize: "14px",
-              color: "#666",
-              userSelect: "none",
+          {/* 星形图标和文本 - 点击后显示所有快捷方式笔记 */}
+          <div 
+            onClick={(e) => {
+              e.stopPropagation(); // 阻止事件冒泡
+              setIsQuickAccessTitleSelected(true); // 设置为选中状态
+              onQuickAccessClick(); // 调用父组件传入的事件处理函数
+            }}
+            style={{ 
+              display: "flex", 
+              alignItems: "center", 
+              cursor: "pointer",
+              backgroundColor: isQuickAccessTitleSelected ? "#f0f0f0" : "transparent",
+              padding: "8px 15px 8px 15px",
+              borderRadius: "6px",
+              marginLeft: "-15px", // 补偿左边的内边距，让选中背景能靠近左侧
+              width: "calc(100% - 10px)",
+              transition: "all 0.2s ease",
             }}>
-            快捷方式
-          </span>
+            {/* 五角星图标 */}  
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke={isQuickAccessTitleSelected ? themeColor : "#666"}
+              strokeWidth="1"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              style={{ marginRight: "6px" }}>
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+            </svg>
+            
+            {/* 快捷方式文本 */}
+            <span
+              style={{
+                fontSize: "14px",
+                color: isQuickAccessTitleSelected ? themeColor : "#666",
+                fontWeight: isQuickAccessTitleSelected ? "500" : "400",
+                userSelect: "none",
+              }}>
+              快捷方式 ({quickAccessList.length})
+            </span>
+          </div>
         </div>
 
-        {isQuickAccessExpanded && quickAccessNotes.length > 0 && (
-          <div className="note-list" style={{ 
-            padding: "0", // 移除左右内边距，让选中元素可以横跨整个侧边栏
-          }}>
-            {quickAccessNotes.map((note) => {
-              const isSelected = selectedNoteId === note.id;
-              return (
-                <div
-                  key={note.id}
-                  className={`note-item ${isSelected ? "selected" : ""}`}
-                  onClick={() => onSelectNote(note)}
-                  style={{
-                    padding: "8px 0", // 移除左右内边距
-                    paddingLeft: "40px", // 单独设置左内边距，保持图标位置
-                    margin: "5px 0",
-                    display: "flex",
-                    alignItems: "center",
-                    cursor: "pointer",
-                    width: "100%", // 确保宽度占满
-                    backgroundColor: isSelected ? "#ebebeb" : "transparent", // 使用更浅的灰色背景
-                    transition: "background-color 0.2s ease",
-                  }}>
-                  {getNoteIcon(note.title, isSelected)}
-                  <div
-                    className="note-item-title"
-                    style={{
-                      fontSize: "14px",
-                      fontWeight: "400",
-                      color: isSelected ? themeColor : "#333",
-                      textOverflow: "ellipsis",
-                      overflow: "hidden",
-                      whiteSpace: "nowrap",
-                      flex: "1",
-                      paddingRight: "20px", // 右侧内边距
-                      userSelect: "none", // 防止文本被选中
-                    }}>
-                    {note.title}
-                  </div>
+        {isQuickAccessExpanded && quickAccessList.length > 0 && (
+          <DragDropContext onDragEnd={handleDragEnd}>
+            <Droppable droppableId="quick-access-list">
+              {(provided) => (
+                <div 
+                  className="note-list" 
+                  {...provided.droppableProps}
+                  ref={provided.innerRef}
+                  style={{ 
+                    padding: "0", // 移除左右内边距，让选中元素可以横跨整个侧边栏
+                  }}
+                >
+                  {quickAccessList.map((note, index) => {
+                    const isSelected = selectedNoteId === note.id;
+                    return (
+                      <Draggable key={note.id} draggableId={note.id} index={index}>
+                        {(provided, snapshot) => (
+                          <div
+                            ref={provided.innerRef}
+                            {...provided.draggableProps}
+                            {...provided.dragHandleProps}
+                            className={`note-item ${isSelected ? "selected" : ""}`}
+                            onClick={() => onSelectNote(note)}
+                            style={{
+                              padding: "8px 0", // 移除左右内边距
+                              paddingLeft: "40px", // 单独设置左内边距，保持图标位置
+                              margin: "5px 0",
+                              display: "flex",
+                              alignItems: "center",
+                              cursor: "pointer",
+                              width: "100%", // 确保宽度占满
+                              backgroundColor: snapshot.isDragging ? "#f0f0f0" : isSelected ? "#ebebeb" : "transparent", // 拖动时使用更浅的灰色背景
+                              transition: "background-color 0.2s ease",
+                              ...provided.draggableProps.style,
+                            }}>
+                            {getNoteIcon(note.title, isSelected)}
+                            <div
+                              className="note-item-title"
+                              style={{
+                                fontSize: "14px",
+                                fontWeight: "400",
+                                color: isSelected ? themeColor : "#333",
+                                textOverflow: "ellipsis",
+                                overflow: "hidden",
+                                whiteSpace: "nowrap",
+                                flex: "1",
+                                paddingRight: "20px", // 右侧内边距
+                                userSelect: "none", // 防止文本被选中
+                              }}>
+                              {note.title}
+                            </div>
+                          </div>
+                        )}
+                      </Draggable>
+                    );
+                  })}
+                  {provided.placeholder}
                 </div>
-              );
-            })}
-          </div>
+              )}
+            </Droppable>
+          </DragDropContext>
         )}
       </div>
     </div>
   );
 };
 
-export default Sidebar;
+export default Sidebar; 

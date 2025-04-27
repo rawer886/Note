@@ -196,6 +196,58 @@ ipcMain.on('toggle-favorite', (event, noteId) => {
   }
 });
 
+// 获取快捷方式排序
+ipcMain.on('get-quick-access-order', (event) => {
+  console.log('主进程收到获取快捷方式排序请求');
+  const quickAccessOrder = store.get('quickAccessOrder') || {};
+  console.log('返回快捷方式排序数据:', quickAccessOrder);
+  event.reply('quick-access-order-data', quickAccessOrder);
+});
+
+// 更新快捷方式排序
+ipcMain.on('update-quick-access-order', (event, orderData) => {
+  console.log('主进程收到更新快捷方式排序请求', JSON.stringify(orderData));
+  
+  try {
+    // 先保存现有排序以便对比
+    const previousOrder = store.get('quickAccessOrder') || {};
+    console.log('更新前的排序数据:', JSON.stringify(previousOrder));
+    
+    // 保存排序顺序
+    store.set('quickAccessOrder', orderData);
+    
+    // 读取回数据以确认保存成功
+    const savedOrderData = store.get('quickAccessOrder');
+    console.log('保存后的排序数据:', JSON.stringify(savedOrderData));
+    
+    // 验证保存是否成功
+    const saveSuccessful = JSON.stringify(savedOrderData) === JSON.stringify(orderData);
+    
+    if (saveSuccessful) {
+      console.log('排序数据保存成功，与请求数据完全匹配');
+    } else {
+      console.error('错误: 保存的排序数据与请求数据不匹配!');
+      console.error('请求的数据:', JSON.stringify(orderData));
+      console.error('保存的数据:', JSON.stringify(savedOrderData));
+    }
+    
+    // 强制刷新存储写入
+    store.store = { ...store.store };
+    
+    // 再次读取确认最终数据
+    const finalOrderData = store.get('quickAccessOrder');
+    console.log('最终确认的排序数据:', JSON.stringify(finalOrderData));
+    
+    // 通知渲染进程排序已更新，发送保存后读取的数据以确保一致性
+    event.reply('quick-access-order-data', finalOrderData);
+  } catch (error) {
+    console.error('保存排序数据时出错:', error);
+    // 出错时不返回错误的数据
+    console.log('错误恢复：返回请求的原始排序数据');
+    event.reply('quick-access-order-data', orderData);
+  }
+});
+
 // 置顶/取消置顶笔记
 ipcMain.on('toggle-pin', (event, noteId) => {
   console.log('主进程收到toggle-pin消息，笔记ID:', noteId);

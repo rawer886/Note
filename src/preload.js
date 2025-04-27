@@ -13,7 +13,9 @@ contextBridge.exposeInMainWorld('electron', {
       'export-note-to-markdown',
       'toggle-favorite',
       'toggle-pin',
-      'toggle-quick-access'
+      'toggle-quick-access',
+      'get-quick-access-order',
+      'update-quick-access-order'
     ];
     if (validChannels.includes(channel)) {
       ipcRenderer.send(channel, data);
@@ -25,7 +27,8 @@ contextBridge.exposeInMainWorld('electron', {
       'menu-new-note', 
       'menu-export-markdown', 
       'import-markdown',
-      'export-success'
+      'export-success',
+      'quick-access-order-data'
     ];
     if (validChannels.includes(channel)) {
       // 防止内存泄漏的清理函数

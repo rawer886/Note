@@ -276,6 +276,9 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment, onToggleFavorite, onTo
                   cursor: "pointer",
                   whiteSpace: "nowrap",
                   fontSize: "14px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
                 }}>
                 {note.isPinned ? "取消置顶" : "置顶"}
               </div>
@@ -287,8 +290,11 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment, onToggleFavorite, onTo
                   cursor: "pointer",
                   whiteSpace: "nowrap",
                   fontSize: "14px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
                 }}>
-                {note.isQuickAccess ? "取消快捷方式" : "添加快捷方式"}
+                 {note.isQuickAccess ? "取消快捷方式" : "添加快捷方式"}
               </div>
               <div
                 className="menu-item"
@@ -298,6 +304,9 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment, onToggleFavorite, onTo
                   cursor: "pointer",
                   whiteSpace: "nowrap",
                   fontSize: "14px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
                 }}>
                 删除
               </div>
@@ -423,7 +432,6 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment, onToggleFavorite, onTo
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
             <path d="M3,17.2V21h3.8l11-11L14,6.2L3,17.2z M20.7,7c0.4-0.4,0.4-1,0-1.4l-2.3-2.3c-0.4-0.4-1-0.4-1.4,0l-1.8,1.8L19,8.9L20.7,7z" />
           </svg>
-          <span>9</span>
         </button>
       </div>
 
