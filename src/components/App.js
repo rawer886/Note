@@ -250,7 +250,7 @@ const App = () => {
     } else {
       console.error("electron对象不可用，无法与主进程通信");
     }
-  }, [notes, sidebarSelectedNoteId, quickAccessOrder]);
+  }, []);
 
   const addNote = () => {
     setSelectedNote(null);
@@ -373,14 +373,16 @@ const App = () => {
         // 创建快速笔记
         const newNote = {
           id: uuidv4(),
-          ...noteData,
+          title: quickNoteContent.split("\n")[0].substring(0, 30) || "快速笔记",
+          content: quickNoteContent,
           createdAt: currentDate,
           updatedAt: currentDate,
+          tags: [],
           comments: [],
           isFavorite: false, // 初始化收藏状态为false
-          noteType: NOTE_TYPES.STANDARD, // 标记为大笔记
+          type: NOTE_TYPES.QUICK, // 关键：统一用 type 字段
           isPinned: false, // 初始化置顶状态为false
-          isQuickAccess: false, // 初始化快速访问状态为false
+          isQuickAccess: true, // 快速笔记默认添加到快速访问
           notebookId: noteData.notebookId || selectedNotebookId || 'default',
         };
         window.electron.send("add-note", newNote);
@@ -557,7 +559,7 @@ const App = () => {
       tags: [],
       comments: [],
       isFavorite: false, // 初始化收藏状态为false
-      noteType: NOTE_TYPES.QUICK, // 标记为快速笔记
+      type: NOTE_TYPES.QUICK, // 关键：统一用 type 字段
       isPinned: false, // 初始化置顶状态为false
       isQuickAccess: true, // 快速笔记默认添加到快速访问
     };

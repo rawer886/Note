@@ -1,6 +1,11 @@
 const { app, BrowserWindow, ipcMain, Menu, dialog } = require('electron');
 const path = require('path');
 const Store = require('electron-store');
+const fs = require('fs');
+const { Note } = require('./models/NoteModel');
+const fileUtils = require('./utils/fileUtils');
+const Database = require('better-sqlite3');
+const { v4: uuidv4 } = require('uuid');
 
 // 初始化存储
 const store = new Store();
@@ -143,40 +148,172 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-// IPC通信处理
+// 数据根目录
+const userData = app.getPath('userData');
+const dbPath = path.join(userData, 'notes.db');
+const quickNotesDir = path.join(userData, 'quick_notes');
+const normalNotesDir = path.join(userData, 'normal_notes');
+const trashDir = path.join(userData, 'trash');
+
+console.log('应用启动，userData 目录：', userData);
+console.log('数据库路径：', dbPath);
+console.log('快速笔记目录：', quickNotesDir);
+console.log('普通笔记目录：', normalNotesDir);
+console.log('垃圾箱目录：', trashDir);
+
+// 确保目录存在
+[fileUtils.ensureDirExists(quickNotesDir), fileUtils.ensureDirExists(normalNotesDir), fileUtils.ensureDirExists(trashDir)];
+console.log('目录检查/创建完成');
+
+// 初始化数据库
+const db = new Database(dbPath);
+db.pragma('journal_mode = WAL');
+console.log('数据库连接成功');
+db.prepare(`CREATE TABLE IF NOT EXISTS notes (
+  id TEXT PRIMARY KEY,
+  type TEXT,
+  title TEXT,
+  path TEXT,
+  tags TEXT,
+  createdAt TEXT,
+  updatedAt TEXT,
+  isPinned INTEGER,
+  isFavorite INTEGER,
+  isQuickAccess INTEGER,
+  isDeleted INTEGER,
+  deletedAt TEXT,
+  originPath TEXT
+)`).run();
+console.log('表结构检查/创建完成');
+db.prepare(`CREATE TABLE IF NOT EXISTS comments (
+  id TEXT PRIMARY KEY,
+  note_id TEXT,
+  text TEXT,
+  createdAt TEXT
+)`).run();
+console.log('评论表结构检查/创建完成');
+
+// 工具函数
+function serializeTags(tags) {
+  return Array.isArray(tags) ? tags.join(',') : '';
+}
+function deserializeTags(tagsStr) {
+  return tagsStr ? tagsStr.split(',').map(t => t.trim()).filter(Boolean) : [];
+}
+
+// 获取所有未删除笔记
 ipcMain.on('get-notes', (event) => {
-  const notes = store.get('notes') || [];
-  event.reply('notes-data', notes);
-});
-
-ipcMain.on('add-note', (event, note) => {
-  const notes = store.get('notes') || [];
-  
-  // 确保笔记有收藏属性
-  if (note.isFavorite === undefined) {
-    note.isFavorite = false;
+  try {
+    const rows = db.prepare('SELECT * FROM notes WHERE isDeleted=0').all();
+    const notes = rows.map(row => {
+      const comments = db.prepare('SELECT * FROM comments WHERE note_id=? ORDER BY createdAt ASC').all(row.id);
+      return { ...row, tags: deserializeTags(row.tags), comments };
+    });
+    console.log('get-notes: 查询到', notes.length, '条笔记');
+    event.reply('notes-data', notes);
+  } catch (err) {
+    console.error('get-notes 查询异常:', err);
+    event.reply('notes-data', []);
   }
-  
-  notes.push(note);
-  store.set('notes', notes);
-  event.reply('notes-data', notes);
 });
 
-ipcMain.on('update-note', (event, updatedNote) => {
-  const notes = store.get('notes') || [];
-  const index = notes.findIndex(note => note.id === updatedNote.id);
-  if (index !== -1) {
-    notes[index] = updatedNote;
-    store.set('notes', notes);
+// 新建笔记
+ipcMain.on('add-note', (event, noteData) => {
+  try {
+    const id = uuidv4();
+    const now = new Date().toISOString();
+    const type = noteData.type || 'normal';
+    const noteDir = path.join(userData, Note.getNoteDir({ type, createdAt: now, customDirs: noteData.customDirs }), `note-${id}`);
+    console.log('add-note: 创建笔记目录', noteDir);
+    fileUtils.createNoteFolder(noteDir, noteData.content || '');
+    db.prepare(`INSERT INTO notes (id, type, title, path, tags, createdAt, updatedAt, isPinned, isFavorite, isQuickAccess, isDeleted, deletedAt, originPath)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL)`).run(
+      id, type, noteData.title, path.relative(userData, noteDir), serializeTags(noteData.tags), now, now,
+      noteData.isPinned ? 1 : 0, noteData.isFavorite ? 1 : 0, noteData.isQuickAccess ? 1 : 0
+    );
+    console.log('add-note: 数据库插入成功', id);
+    event.reply('notes-data', db.prepare('SELECT * FROM notes WHERE isDeleted=0').all().map(row => ({ ...row, tags: deserializeTags(row.tags) })));
+  } catch (err) {
+    console.error('add-note 异常:', err);
+    event.reply('notes-data', []);
   }
-  event.reply('notes-data', notes);
 });
 
+// 更新笔记
+ipcMain.on('update-note', (event, noteData) => {
+  try {
+    const now = new Date().toISOString();
+    const noteDir = path.join(userData, noteData.path);
+    console.log('update-note: 覆盖笔记内容', noteDir);
+    fileUtils.createNoteFolder(noteDir, noteData.content || '');
+    db.prepare(`UPDATE notes SET title=?, tags=?, updatedAt=?, isPinned=?, isFavorite=?, isQuickAccess=? WHERE id=?`).run(
+      noteData.title, serializeTags(noteData.tags), now,
+      noteData.isPinned ? 1 : 0, noteData.isFavorite ? 1 : 0, noteData.isQuickAccess ? 1 : 0, noteData.id
+    );
+    console.log('update-note: 数据库更新成功', noteData.id);
+    event.reply('notes-data', db.prepare('SELECT * FROM notes WHERE isDeleted=0').all().map(row => ({ ...row, tags: deserializeTags(row.tags) })));
+  } catch (err) {
+    console.error('update-note 异常:', err);
+    event.reply('notes-data', []);
+  }
+});
+
+// 删除笔记（放入垃圾箱）
 ipcMain.on('delete-note', (event, noteId) => {
-  const notes = store.get('notes') || [];
-  const filteredNotes = notes.filter(note => note.id !== noteId);
-  store.set('notes', filteredNotes);
-  event.reply('notes-data', filteredNotes);
+  try {
+    const note = db.prepare('SELECT * FROM notes WHERE id=?').get(noteId);
+    if (note && !note.isDeleted) {
+      const srcDir = path.join(userData, note.path);
+      const destDir = path.join(userData, Note.getTrashDir(), `note-${noteId}`);
+      console.log('delete-note: 移动笔记到垃圾箱', srcDir, '->', destDir);
+      fileUtils.moveNoteFolder(srcDir, destDir);
+      db.prepare('UPDATE notes SET isDeleted=1, deletedAt=?, originPath=path, path=? WHERE id=?')
+        .run(new Date().toISOString(), path.relative(userData, destDir), noteId);
+      console.log('delete-note: 数据库更新成功', noteId);
+    }
+    event.reply('notes-data', db.prepare('SELECT * FROM notes WHERE isDeleted=0').all().map(row => ({ ...row, tags: deserializeTags(row.tags) })));
+  } catch (err) {
+    console.error('delete-note 异常:', err);
+    event.reply('notes-data', []);
+  }
+});
+
+// 还原笔记
+ipcMain.on('restore-note', (event, noteId) => {
+  try {
+    const note = db.prepare('SELECT * FROM notes WHERE id=?').get(noteId);
+    if (note && note.isDeleted) {
+      const srcDir = path.join(userData, note.path);
+      const destDir = path.join(userData, note.originPath);
+      console.log('restore-note: 还原笔记', srcDir, '->', destDir);
+      fileUtils.moveNoteFolder(srcDir, destDir);
+      db.prepare('UPDATE notes SET isDeleted=0, deletedAt=NULL, path=originPath, originPath=NULL WHERE id=?').run(noteId);
+      console.log('restore-note: 数据库更新成功', noteId);
+    }
+    event.reply('notes-data', db.prepare('SELECT * FROM notes WHERE isDeleted=0').all().map(row => ({ ...row, tags: deserializeTags(row.tags) })));
+  } catch (err) {
+    console.error('restore-note 异常:', err);
+    event.reply('notes-data', []);
+  }
+});
+
+// 自动清理垃圾箱（30天）
+function autoCleanTrash() {
+  try {
+    const expired = db.prepare('SELECT id, path FROM notes WHERE isDeleted=1 AND deletedAt < ?').all(new Date(Date.now() - 30*24*60*60*1000).toISOString());
+    expired.forEach(note => {
+      const noteDir = path.join(userData, note.path);
+      console.log('autoCleanTrash: 删除超期笔记', note.id, noteDir);
+      fileUtils.deleteNoteFolder(noteDir);
+      db.prepare('DELETE FROM notes WHERE id=?').run(note.id);
+    });
+    console.log('autoCleanTrash: 完成');
+  } catch (err) {
+    console.error('autoCleanTrash 异常:', err);
+  }
+}
+app.whenReady().then(() => {
+  autoCleanTrash();
 });
 
 // 收藏/取消收藏笔记
@@ -338,5 +475,31 @@ ipcMain.on('export-note-to-markdown', async (event, note) => {
     } catch (error) {
       event.reply('export-success', false);
     }
+  }
+});
+
+// 新增评论
+ipcMain.on('add-comment', (event, { noteId, text }) => {
+  try {
+    const id = uuidv4();
+    const createdAt = new Date().toISOString();
+    db.prepare('INSERT INTO comments (id, note_id, text, createdAt) VALUES (?, ?, ?, ?)').run(id, noteId, text, createdAt);
+    console.log('add-comment: 新增评论', id, '到笔记', noteId);
+    event.reply('comment-added', { noteId, comment: { id, note_id: noteId, text, createdAt } });
+  } catch (err) {
+    console.error('add-comment 异常:', err);
+    event.reply('comment-added', { noteId, comment: null, error: err.message });
+  }
+});
+
+// 删除评论
+ipcMain.on('delete-comment', (event, commentId) => {
+  try {
+    db.prepare('DELETE FROM comments WHERE id=?').run(commentId);
+    console.log('delete-comment: 删除评论', commentId);
+    event.reply('comment-deleted', commentId);
+  } catch (err) {
+    console.error('delete-comment 异常:', err);
+    event.reply('comment-deleted', null);
   }
 }); 

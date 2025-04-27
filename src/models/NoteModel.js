@@ -1,3 +1,5 @@
+const path = require('path');
+
 /**
  * 笔记数据模型
  */
@@ -6,20 +8,34 @@ class Note {
    * 创建一个新的笔记实例
    * @param {string} id - 笔记ID
    * @param {string} title - 笔记标题
-   * @param {string} content - 笔记内容
+   * @param {string} path - 笔记文件夹相对路径
    * @param {string[]} tags - 笔记标签数组
    * @param {string} createdAt - 创建时间
    * @param {string} updatedAt - 更新时间
-   * @param {Array} comments - 评论数组
+   * @param {boolean} isPinned - 是否置顶
+   * @param {boolean} isFavorite - 是否收藏
+   * @param {boolean} isQuickAccess - 是否快捷方式
+   * @param {boolean} isDeleted - 是否在垃圾箱
+   * @param {string} deletedAt - 删除时间
+   * @param {string} originPath - 原始路径（用于还原）
    */
-  constructor(id, title, content, tags = [], createdAt, updatedAt, comments = []) {
+  constructor({
+    id, title, path, tags = [], createdAt, updatedAt,
+    isPinned = false, isFavorite = false, isQuickAccess = false,
+    isDeleted = false, deletedAt = null, originPath = null
+  }) {
     this.id = id;
     this.title = title;
-    this.content = content;
+    this.path = path;
     this.tags = tags;
     this.createdAt = createdAt;
     this.updatedAt = updatedAt;
-    this.comments = comments;
+    this.isPinned = isPinned;
+    this.isFavorite = isFavorite;
+    this.isQuickAccess = isQuickAccess;
+    this.isDeleted = isDeleted;
+    this.deletedAt = deletedAt;
+    this.originPath = originPath;
   }
 
   /**
@@ -28,15 +44,7 @@ class Note {
    * @returns {Note} 新的笔记实例
    */
   static fromObject(obj) {
-    return new Note(
-      obj.id,
-      obj.title,
-      obj.content,
-      obj.tags || [],
-      obj.createdAt,
-      obj.updatedAt,
-      obj.comments || []
-    );
+    return new Note(obj);
   }
 
   /**
@@ -44,61 +52,30 @@ class Note {
    * @returns {Object} 包含笔记属性的对象
    */
   toObject() {
-    return {
-      id: this.id,
-      title: this.title,
-      content: this.content,
-      tags: this.tags,
-      createdAt: this.createdAt,
-      updatedAt: this.updatedAt,
-      comments: this.comments
-    };
-  }
-}
-
-/**
- * 评论数据模型
- */
-class Comment {
-  /**
-   * 创建一个新的评论实例
-   * @param {string} id - 评论ID
-   * @param {string} text - 评论内容
-   * @param {string} createdAt - 创建时间
-   */
-  constructor(id, text, createdAt) {
-    this.id = id;
-    this.text = text;
-    this.createdAt = createdAt;
+    return { ...this };
   }
 
-  /**
-   * 从对象创建评论
-   * @param {Object} obj - 包含评论属性的对象
-   * @returns {Comment} 新的评论实例
-   */
-  static fromObject(obj) {
-    return new Comment(
-      obj.id,
-      obj.text,
-      obj.createdAt
-    );
+  // 新增：根据类型和时间/目录生成笔记文件夹路径
+  static getNoteDir({ type, createdAt, customDirs = [] }) {
+    const base = type === 'quick' ? 'quick_notes' : 'normal_notes';
+    if (type === 'quick') {
+      // 快速笔记：按年月日自动分目录
+      const date = new Date(createdAt);
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      return [base, year, month].join(path.sep);
+    } else {
+      // 普通笔记：自定义目录
+      return [base, ...customDirs].join(path.sep);
+    }
   }
 
-  /**
-   * 将评论转换为普通对象
-   * @returns {Object} 包含评论属性的对象
-   */
-  toObject() {
-    return {
-      id: this.id,
-      text: this.text,
-      createdAt: this.createdAt
-    };
+  // 新增：返回垃圾箱目录名
+  static getTrashDir() {
+    return 'trash';
   }
 }
 
 module.exports = {
-  Note,
-  Comment
+  Note
 }; 

@@ -406,7 +406,7 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment, onToggleFavorite, onTo
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
             <path d="M20,2H4C2.9,2,2,2.9,2,4v18l4-4h14c1.1,0,2-0.9,2-2V4C22,2.9,21.1,2,20,2z M20,16H5.2L4,17.2V4h16V16z" />
           </svg>
-          <span>{note.comments.length}</span>
+          <span>{Array.isArray(note.comments) ? note.comments.length : 0}</span>
         </button>
 
         <button
@@ -439,7 +439,7 @@ const NoteCard = ({ note, onEdit, onDelete, onAddComment, onToggleFavorite, onTo
         <div className="note-comments">
           <h3>评论</h3>
 
-          {note.comments.map((comment) => (
+          {(Array.isArray(note.comments) ? note.comments : []).map((comment) => (
             <div
               key={comment.id}
               className="comment"

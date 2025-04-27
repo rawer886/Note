@@ -24,13 +24,16 @@
     "babel-loader": "^9.1.2",
     "css-loader": "^7.1.2",
     "electron": "^28.1.0",
+    "electron-rebuild": "^3.2.9",
     "style-loader": "^4.0.0",
     "webpack": "^5.86.0",
     "webpack-cli": "^5.1.4"
   },
   "dependencies": {
+    "better-sqlite3": "^11.9.1",
     "electron-squirrel-startup": "^1.0.0",
     "electron-store": "^8.1.0",
+    "fs-extra": "^11.3.0",
     "react": "^18.2.0",
     "react-beautiful-dnd": "^13.1.1",
     "react-dom": "^18.2.0",

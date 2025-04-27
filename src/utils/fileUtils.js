@@ -35,7 +35,42 @@ const exportMarkdown = (note, filePath) => {
   }
 };
 
+// 新增：创建笔记文件夹和 content.md
+const createNoteFolder = (noteDir, content = '') => {
+  fs.mkdirSync(noteDir, { recursive: true });
+  fs.writeFileSync(path.join(noteDir, 'content.md'), content, 'utf-8');
+};
+
+// 新增：删除笔记文件夹
+const deleteNoteFolder = (noteDir) => {
+  fs.rmSync(noteDir, { recursive: true, force: true });
+};
+
+// 新增：移动笔记文件夹
+const moveNoteFolder = (srcDir, destDir) => {
+  fs.renameSync(srcDir, destDir);
+};
+
+// 新增：读取 content.md 内容
+const readNoteContent = (noteDir) => {
+  const filePath = path.join(noteDir, 'content.md');
+  if (fs.existsSync(filePath)) {
+    return fs.readFileSync(filePath, 'utf-8');
+  }
+  return '';
+};
+
+// 新增：确保目录存在
+const ensureDirExists = (dirPath) => {
+  fs.mkdirSync(dirPath, { recursive: true });
+};
+
 module.exports = {
   importMarkdown,
-  exportMarkdown
+  exportMarkdown,
+  createNoteFolder,
+  deleteNoteFolder,
+  moveNoteFolder,
+  readNoteContent,
+  ensureDirExists
 }; 
